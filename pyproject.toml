@@ -1,0 +1,16 @@
+[project]
+name = "hangar-scan"
+version = "0.1.0"
+description = "Autonomous hangar scanning simulation (GMR Hangar Scan Challenge)"
+requires-python = ">=3.11,<3.12"
+dependencies = ["numpy", "scipy", "open3d>=0.19,<0.20", "pyyaml"]
+
+[dependency-groups]
+dev = ["pytest"]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
