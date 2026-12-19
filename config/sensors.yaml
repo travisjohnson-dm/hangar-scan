@@ -1,0 +1,63 @@
+# One entry per sensor. Every value below is a PLACEHOLDER until the BOM research
+# lands: no real product, no datasheet, numbers only plausible for the class.
+sensors:
+  - id: area_camera            # PLACEHOLDER
+    kind: area_camera
+    product: PLACEHOLDER
+    datasheet: null
+    mount: null
+    fov_deg: [50.0, 40.0]
+    resolution: [1200, 960]
+    range_m: [0.5, 3.0]
+    noise_floor_m: 0.0002
+    noise_per_m2: 0.0001
+    angular_noise_deg: 0.005
+    max_incidence_deg: 75.0
+    dropout: 0.02
+    baseline_m: 0.25
+    rate_hz: 2.0
+
+  - id: line_profiler          # PLACEHOLDER
+    kind: line_profiler
+    product: PLACEHOLDER
+    datasheet: null
+    mount: null
+    fov_deg: [60.0, 0.0]
+    resolution: [2048, 1]
+    range_m: [0.3, 2.0]
+    noise_floor_m: 0.0002
+    noise_per_m2: 0.0001
+    angular_noise_deg: 0.005
+    max_incidence_deg: 75.0
+    dropout: 0.02
+    baseline_m: 0.2
+    rate_hz: 500.0
+
+  - id: spinning_lidar         # PLACEHOLDER
+    kind: spinning_lidar
+    product: PLACEHOLDER
+    datasheet: null
+    mount: null
+    fov_deg: [360.0, 45.0]
+    resolution: [1024, 128]
+    range_m: [0.5, 100.0]
+    noise_floor_m: 0.015
+    angular_noise_deg: 0.01
+    max_incidence_deg: 85.0
+    dropout: 0.02
+    rate_hz: 10.0
+
+  - id: terrestrial_scanner    # PLACEHOLDER
+    kind: terrestrial_scanner
+    product: PLACEHOLDER
+    datasheet: null
+    mount: null
+    fov_deg: [360.0, 150.0]
+    elevation_center_deg: 15.0
+    resolution: [5000, 2083]
+    range_m: [0.6, 70.0]
+    noise_floor_m: 0.001
+    angular_noise_deg: 0.005
+    max_incidence_deg: 80.0
+    dropout: 0.02
+    rate_hz: 0.0167
