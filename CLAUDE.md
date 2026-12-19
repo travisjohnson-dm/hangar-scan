@@ -9,7 +9,7 @@ This is an entry for the GrayMatter Robotics (GMR) Hangar Scan Challenge, a 48-h
 An autonomous robot system has to find an unknown object in a large hangar, scan all of its surfaces, and output one stitched point cloud as a binary PLY in one world frame. The judges upload an object STL to our live web link and download the PLY. They also run the GitHub repo locally.
 
 - Brief: https://gmr-hack-26.vercel.app/ (Brief, Environment, Sample Submission, Ask Questions, Upload Submissions, Results)
-- Deadline: hour 48 from the start of the participant window, Sat 2026-12-19 at about 11:45 Pacific. Check the countdown banner on the site.
+- Deadline: about 9:00 AM Pacific on Mon 2026-12-21. The 48-hour window started at about 9:00 AM Pacific on Sat 2026-12-19. Check the countdown banner on the site.
 
 ## Hard rules (breaking these means disqualification or a big penalty)
 
