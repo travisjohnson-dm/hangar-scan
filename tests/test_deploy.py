@@ -158,6 +158,39 @@ def test_keeps_other_files_private(site):
         assert ask.get(path).status_code == 404, path
 
 
+PLAIN = {"Accept-Encoding": "identity"}
+
+
+def test_viewer_files_are_compressed_and_cached(site):
+    ask, _, _ = site
+    for path, rule in (("/", web.ASK_FIRST), ("/app.js", web.ASK_FIRST), ("/models/spot.glb", web.A_DAY), ("/vendor/three.module.min.js", web.A_DAY)):
+        small, plain = ask.get(path), ask.get(path, headers=PLAIN)
+        assert small.headers["content-encoding"] == "gzip" and "content-encoding" not in plain.headers
+        assert small.content == plain.content  # the client unpacks it
+        assert int(small.headers["content-length"]) < 0.7 * len(plain.content)
+        assert small.headers["content-type"] == plain.headers["content-type"]
+        assert small.headers["cache-control"] == plain.headers["cache-control"] == rule
+        again = ask.get(path, headers={"If-None-Match": small.headers["etag"]})
+        assert again.status_code == 304 and not again.content
+    assert ask.get("/nothing.js").status_code == 404
+
+
+def test_playback_is_compressed_once_and_kept(site, monkeypatch):
+    ask, store, _ = site
+    data = b"points " * 1000
+    store.put("runs/a/playback/points.bin", data)
+    path = "/runs/a/playback/points.bin"
+    assert ask.get(path, headers=PLAIN).content == data
+    assert store.get("runs/a/playback/points.bin.gz") is None
+    first = ask.get(path)
+    assert first.content == data and first.headers["content-encoding"] == "gzip" and first.headers["cache-control"] == web.FOREVER
+    monkeypatch.setattr(web.gzip, "compress", lambda *_: pytest.fail("compressed again"))
+    assert ask.get(path).content == data
+    missing = ask.get("/runs/a/playback/object.stl")
+    assert missing.status_code == 404 and "cache-control" not in missing.headers
+    assert ask.get(path + ".gz").status_code == 404
+
+
 def test_a_dead_machine_counts_as_failed(site):
     ask, store, _ = site
     store.put("runs/a/status.json", json.dumps({"state": "running", "updated": time.time() - 2 * web.SILENT_S}).encode())

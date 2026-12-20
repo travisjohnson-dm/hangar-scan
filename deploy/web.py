@@ -1,11 +1,14 @@
 """The hosted web app: the viewer plus the same API as runner/serve.py, with run
 files in a bucket and scans started on other machines."""
 
+import contextlib
+import gzip
 import json
 import os
 import re
 import tempfile
 import time
+from functools import lru_cache
 from pathlib import Path
 from typing import Callable
 
@@ -22,7 +25,36 @@ SILENT_S = 900  # a running scan reports every few seconds, so this long means i
 LINK_S = 6 * 3600
 PLAYBACK = {"scene.json": "application/json", "points.bin": "application/octet-stream",
             "object.stl": "model/stl", "hangar.stl": "model/stl"}
+FOREVER = "public, max-age=31536000, immutable"  # a finished run never changes
+A_DAY = "public, max-age=86400"
+ASK_FIRST = "no-cache"  # keep a copy, but check it is current: these change when we deploy
 ID = re.compile(r"[A-Za-z0-9_-]{1,80}")
+
+
+@lru_cache(maxsize=None)
+def packed(path: str) -> bytes:
+    """A viewer file, compressed once and kept in memory."""
+    return gzip.compress(Path(path).read_bytes(), 6)
+
+
+def accepts_gzip(headers) -> bool:
+    return "gzip" in headers.get("accept-encoding", "") and "range" not in headers
+
+
+class Viewer(StaticFiles):
+    """The viewer's files, compressed and with caching rules."""
+
+    async def get_response(self, path: str, scope) -> Response:
+        reply = await super().get_response(path, scope)
+        fixed = path.split(os.sep)[0] in ("models", "vendor")
+        rules = {"Cache-Control": A_DAY if fixed else ASK_FIRST, "Vary": "Accept-Encoding"}
+        if reply.status_code in (200, 304):
+            reply.headers.update(rules)
+        if reply.status_code == 200 and accepts_gzip(Request(scope).headers):
+            body = await run_in_threadpool(packed, str(reply.path))
+            kept = {k: reply.headers[k] for k in ("etag", "last-modified") if k in reply.headers}
+            return Response(body, media_type=reply.media_type, headers={**rules, **kept, "Content-Encoding": "gzip"})
+        return reply
 
 
 def looks_like_stl(head: bytes, size: int) -> bool:
@@ -97,10 +129,22 @@ def create(store, start: Callable[[str], None]) -> FastAPI:
         return JSONResponse({"id": run, **status}, 201)
 
     @app.get("/runs/{run}/playback/{file}")
-    def playback(run: str, file: str):
-        if file not in PLAYBACK or not ID.fullmatch(run) or (data := store.get(f"runs/{run}/playback/{file}")) is None:
+    def playback(request: Request, run: str, file: str):
+        if file not in PLAYBACK or not ID.fullmatch(run):
             return refuse("not found", 404)
-        return Response(data, media_type=PLAYBACK[file])
+        key, headers = f"runs/{run}/playback/{file}", {"Cache-Control": FOREVER, "Vary": "Accept-Encoding"}
+        small = accepts_gzip(request.headers)
+        data = store.get(key + ".gz") if small else None
+        if data is None:
+            if (data := store.get(key)) is None:
+                return refuse("not found", 404)
+            if small:  # first time this file is opened: keep a compressed copy for next time
+                data = gzip.compress(data, 6)
+                with contextlib.suppress(Exception):
+                    store.put(key + ".gz", data)
+        if small:
+            headers["Content-Encoding"] = "gzip"
+        return Response(data, media_type=PLAYBACK[file], headers=headers)
 
     @app.get("/runs/{run}/{file}")
     def download(run: str, file: str):
@@ -108,5 +152,8 @@ def create(store, start: Callable[[str], None]) -> FastAPI:
             return refuse("not found", 404)
         return RedirectResponse(store.link(f"runs/{run}/{file}", f"{run}-{file}", LINK_S), 307)
 
-    app.mount("/", StaticFiles(directory=VIEWER, html=True))
+    for file in VIEWER.rglob("*.*"):  # before the first visitor
+        if file.suffix in (".js", ".css", ".html", ".glb"):
+            packed(str(file))
+    app.mount("/", Viewer(directory=VIEWER, html=True))
     return app
