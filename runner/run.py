@@ -48,6 +48,9 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--no-score", action="store_true")
     parser.add_argument("--keep", action="store_true", help="keep station scans and registration inputs in work/")
+    stress = parser.add_argument_group("stress tests", "make the simulated world worse than the robots are told")
+    stress.add_argument("--crane-sway", type=float, default=1.0, metavar="N", help="N times the configured motion of the crane head")
+    stress.add_argument("--hangar-off", type=float, default=0.0, metavar="MM", help="each flat part of the real hangar sits off its model by this much (1 sigma)")
     args = parser.parse_args()
     run(args)
 
@@ -61,7 +64,10 @@ def run(args) -> Path:
 
     began = time.time()
     platforms = load_fleet(args.fleet)
-    world = World(Scene(args.object_stl), platforms, coarser(load_specs(), args.draft), seed=args.seed)
+    for p in platforms:
+        if p.id.startswith("crane"):
+            p.sway_m, p.sway_deg = p.sway_m * args.crane_sway, p.sway_deg * args.crane_sway
+    world = World(Scene(args.object_stl, hangar_off_m=args.hangar_off / 1000), platforms, coarser(load_specs(), args.draft), seed=args.seed)
     mission = Mission(args.fleet, out / "work", args.draft)
     with Session(world, out) as session:
         messages = []
@@ -75,7 +81,7 @@ def run(args) -> Path:
     flown = time.time()
     count, refinement = mission.build_cloud(out / "output.ply", CELL_M * args.draft, keep=args.keep)
     report = {
-        "fleet": args.fleet, "draft": args.draft, "sensors": sensor_count(platforms),
+        "fleet": args.fleet, "draft": args.draft, "crane_sway": args.crane_sway, "hangar_off_mm": args.hangar_off, "sensors": sensor_count(platforms),
         "scan_time_s": round(mission.last_scan_s, 1), "stations": sum(s.stored is not None for s in mission.stations),
         "search_scans": sum(s.mode == "search" for s in mission.stations),
         "points": count, "file_gb": round((out / "output.ply").stat().st_size / 1e9, 2), "collisions": collisions,

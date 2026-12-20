@@ -10,22 +10,27 @@ sensors:
     range_m: [0.5, 130.0]
     noise_floor_m: 0.00015         # derived from 0.2 mm @ 10 m and 0.4 mm @ 50 m
     noise_per_m: 0.000005
-    range_bias_m: 0.001            # range accuracy 1.0 mm (+ 10 ppm, under 0.1 mm here)
+    # Leica datasheet 06/2026: 1.2 mm + 10 ppm (the rcdocs page says 1.0 mm; the larger is used)
+    range_bias_m: 0.0012
     angular_noise_deg: 0.00278     # 10 arcsec
-    incidence_noise: 1.0           # PLACEHOLDER: noise grows as 1/cos(incidence)
-    max_incidence_deg: 75.0        # PLACEHOLDER: glossy paint, no published figure
-    dropout: 0.01                  # PLACEHOLDER
+    # Signal falls with cos(incidence) and noise climbs steeply past about 75 deg:
+    # Soudarissanane et al. 2009/2011, https://gnss.curtin.edu.au/wp-content/uploads/sites/21/2016/04/Soudarissanane2009Incidence.pdf
+    # Not measured on glossy aircraft paint, for which no figure was found.
+    incidence_noise: 1.0
+    max_incidence_deg: 75.0
+    dropout: 0.01                  # PLACEHOLDER: not published
     scan_modes:                    # spacing is "x mm @ 10 m"
       search: {spacing_mrad: 2.5, duration_s: 30}   # duration PLACEHOLDER, 25 mm setting
       medium: {spacing_mrad: 0.6, duration_s: 70}   # derived: published 1:40 less 30 s of images
-      fine: {spacing_mrad: 0.3, duration_s: 210}    # PLACEHOLDER: report estimates 3-4 min
+      fine: {spacing_mrad: 0.3, duration_s: 210}    # PLACEHOLDER: not published; the report estimates 3-4 min
 
   - id: at960
     kind: laser_tracker
     product: Leica AT960-LR with reflectors
     datasheet: https://www.fullbright.com.tw/Catalog_file/HM/Leica/Leica_AT960_FB.pdf
     range_m: [1.5, 80.0]           # reflector volume is 160 m in diameter; minimum is a PLACEHOLDER
-    elevation_deg: [-45.0, 45.0]   # PLACEHOLDER
+    # User manual v1.2, https://www.metrica.gr/wp-content/uploads/Leica-AT-AT930-AT960-Man.-1.2.pdf
+    elevation_deg: [-55.0, 75.0]
     position_floor_m: 0.000005     # 1 sigma, from +/-(15 um + 6 um/m) read as 3 sigma
     position_per_m: 0.000002
     acquire_s: 5.0                 # PLACEHOLDER: turn to the target and lock

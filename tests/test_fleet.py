@@ -76,14 +76,14 @@ def range_errors(scene, pose, captures, **changes):
 
 
 def test_scanner_accuracy_matches_the_datasheet(scene):
-    """3D point accuracy 1.3 mm at 10 m, 1 sigma, from its range and angular parts."""
+    """3D point accuracy 1.5 mm at 10 m, 1 sigma, from its range and angular parts."""
     along = np.sqrt(np.mean(range_errors(scene, looking_at_box_top(10), 1000, angular_noise_deg=0.0) ** 2))
     # On a 45 degree surface an angular error across the beam shows up 1:1 in range.
     quiet = dict(noise_floor_m=0.0, noise_per_m=0.0, range_bias_m=0.0)
     across = range_errors(scene, looking_at_box_top(10, 45), 20, **quiet).std()
-    assert along == pytest.approx(np.hypot(0.0010, 0.0002), rel=0.08)
+    assert along == pytest.approx(np.hypot(0.0012, 0.0002), rel=0.08)
     assert across == pytest.approx(10 * np.radians(10 / 3600), rel=0.05)
-    assert np.sqrt(along**2 + 2 * across**2) == pytest.approx(0.0013, rel=0.1)
+    assert np.sqrt(along**2 + 2 * across**2) == pytest.approx(0.0015, rel=0.1)
 
 
 def test_incidence_raises_noise(scene):

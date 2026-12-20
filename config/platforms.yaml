@@ -19,6 +19,7 @@ types:
   spot:
     kind: ground_robot
     product: Boston Dynamics Spot
+    # Payload limit 20.43 kg on T-slot rails. RTC500 5.5 kg + two 0.34 kg batteries, plus mount and reflectors.
     datasheet: https://bostondynamics.com/products/spot/
     builtin_sensors: 1             # its own cameras, counted conservatively
     joints:
@@ -36,8 +37,9 @@ types:
     dock_tolerance_m: 0.1          # PLACEHOLDER
     # 564 Wh with 180 min standby and 90 min average runtime; payload will cut this.
     battery: {capacity_wh: 564, idle_w: 188, move_w: 188, charge_s: 3600}
-    # PLACEHOLDER: odometry drift is not published
-    localization: {mode: dead_reckoning, bias_m: 0.02, bias_deg: 0.5, scale: 0.01, walk_m: 0.01, walk_deg: 0.2}
+    # Spot's odometry drift is not published. 2.3% of distance is what a legged-robot
+    # study measured (https://arxiv.org/pdf/2507.11447); the rest is a PLACEHOLDER.
+    localization: {mode: dead_reckoning, bias_m: 0.02, bias_deg: 0.5, scale: 0.023, walk_m: 0.01, walk_deg: 0.2}
     # Body 1.10 x 0.50 x 0.61 m standing; scanner 0.121 x 0.240 x 0.254 m on a 5 cm mount.
     capsules:
       - {link: yaw, start: [-0.35, -0.05, 0.40], end: [0.35, -0.05, 0.40], radius: 0.2}
@@ -56,7 +58,9 @@ types:
     kind: crane_hoist
     product: Existing hangar crane with a stabilised scan head   # PLACEHOLDER head
     base: {xyz: [0, 0, 21.0]}      # below the bridge underside at about 21.5 m
-    joints:                        # PLACEHOLDER speeds, accelerations and travel
+    # Speeds are within the typical ranges for bridge (20-60 m/min), trolley (10-30) and light
+    # hoist (10-40): https://www.sourcebyspec.com/encyclopedia/overhead-bridge-crane.html
+    joints:                        # PLACEHOLDER accelerations and travel; check the real crane
       - {name: x, type: prismatic, axis: [1, 0, 0], limits: [-34, 34], max_speed: 0.6, max_accel: 0.2}
       - {name: y, type: prismatic, axis: [0, 1, 0], limits: [-30, 30], max_speed: 0.5, max_accel: 0.2}
       - {name: z, type: prismatic, axis: [0, 0, 1], limits: [-19, -1.5], max_speed: 0.3, max_accel: 0.2}
@@ -64,7 +68,8 @@ types:
     settle_s: 10.0                 # PLACEHOLDER
     jitter_m: 0.01                 # PLACEHOLDER: where the hook hangs each time
     jitter_deg: 0.2                # PLACEHOLDER
-    sway_m: 0.0005                 # PLACEHOLDER: what the stabiliser leaves over
+    sway_m: 0.0005                 # PLACEHOLDER: what the stabiliser leaves over. No product
+                                   # publishes one; `--crane-sway` tests worse values.
     sway_deg: 0.002                # PLACEHOLDER
     sway_period_s: 7.0             # PLACEHOLDER: pendulum of about 12 m
     localization: {mode: encoder, bias_m: 0.02, bias_deg: 0.0}    # PLACEHOLDER

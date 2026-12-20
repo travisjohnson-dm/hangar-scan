@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
+from scipy.spatial import cKDTree
 
 from interface.messages import Command, CommandResult, ProprioPacket, SensorPacket, TrackerMeasurement
 from pipeline import merge as merging
@@ -29,7 +30,8 @@ log = logging.getLogger(__name__)
 KEEP_RANGE_M = 13.0
 KEEP_COS = np.cos(np.radians(72))
 OFF_HANGAR_M = 0.03  # for the object map
-OFF_HANGAR_FINAL_M = 0.008  # for the output
+OFF_HANGAR_FINAL_M = 0.008  # for the output, if next to a part further off
+NEXT_TO_M = 0.15
 NEAR_HANGAR_M = 0.15  # an edge this close to the floor is where the object stands on it
 LEG_M = 15.0  # furthest a ground robot goes on odometry alone
 MIN_GAIN = 0.0025  # stop when no station would add this share of the known surface
@@ -300,6 +302,26 @@ class Mission:
         corrected = points * (1 - fix.range_offset_m / distance)[:, None]
         return corrected @ fix.sensor_in_world[:3, :3].T + fix.sensor_in_world[:3, 3]
 
+    def _clear_of_hangar(self, points, fix: Fix) -> cKDTree:
+        """Parts of the object well away from the hangar: in this scan and in the map."""
+        found = self.surface.centre[~self.surface.guess]
+        if len(points):
+            world = self._place(points, fix)
+            world = world[self.hangar.distance(world) > OFF_HANGAR_M]
+            found = np.concatenate([found, world[thin(world, 0.05)]])
+        return cKDTree(found)
+
+    def _on_object(self, points, fix: Fix, clear: cKDTree) -> np.ndarray:
+        """A wall built a centimetre off its model is not the object, so points that
+        close to the hangar count only next to a part that is well clear of it."""
+        world = self._place(points, fix)
+        distance = self.hangar.distance(world)
+        on = distance > OFF_HANGAR_M
+        near = np.flatnonzero(~on & (distance > OFF_HANGAR_FINAL_M))
+        if len(near) and clear.n:
+            on[near] = np.isfinite(clear.query(world[near], distance_upper_bound=NEXT_TO_M, workers=-1)[0])
+        return on
+
     def _store(self, s: Station, fix: Fix) -> None:
         """Keep the object's points, in the sensor frame, with their expected error."""
         s.stored = self.work / f"station_{s.number}.bin"
@@ -307,7 +329,8 @@ class Mission:
         raw = raw.reshape(-1, 3)
         # Surface direction in 10 cm cells, to judge each point's incidence angle.
         some = np.asarray(raw[:: max(1, len(raw) // 4_000_000)], float)
-        some = some[self.hangar.distance(self._place(some, fix)) > OFF_HANGAR_FINAL_M] if len(some) else some
+        clear = self._clear_of_hangar(some, fix)
+        some = some[self._on_object(some, fix, clear)] if len(some) else some
         size, patches = 0.1, []
         if len(some):
             some = some[thin(some, size / 3)]
@@ -318,8 +341,7 @@ class Mission:
         with open(s.stored, "wb") as f:
             for start in range(0, len(raw) if len(some) else 0, merging.CHUNK):
                 part = np.asarray(raw[start : start + merging.CHUNK])
-                off = self.hangar.distance(self._place(part.astype(float), fix)) > OFF_HANGAR_FINAL_M
-                part = part[off]
+                part = part[self._on_object(part.astype(float), fix, clear)]
                 distance = np.linalg.norm(part, axis=1)
                 at = np.searchsorted(key, cell := self._cells(part, size)).clip(0, len(key) - 1)
                 cos = np.minimum(np.abs(np.einsum("ij,ij->i", normal[at], part)) / distance, 1.0)
