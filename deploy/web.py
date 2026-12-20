@@ -17,7 +17,7 @@ from fastapi.staticfiles import StaticFiles
 from runner.jobs import FLEETS, MAX_UPLOAD, run_name
 
 VIEWER = Path(__file__).resolve().parent.parent / "viewer"
-RUNS_PER_DAY = 40  # anyone with the link can start a scan, and each one costs money
+RUNS_PER_DAY = 15  # anyone with the link can start a scan, and each one costs money
 SILENT_S = 900  # a running scan reports every few seconds, so this long means it died
 LINK_S = 6 * 3600
 PLAYBACK = {"scene.json": "application/json", "points.bin": "application/octet-stream",
