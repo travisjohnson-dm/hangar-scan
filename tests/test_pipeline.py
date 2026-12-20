@@ -190,6 +190,7 @@ def test_refinement_does_not_spoil_good_poses():
     patches, actual = views_of(cylinder, STATIONS, rng)
     start = [a @ transform(rng.normal(0, 0.0001, 3), rng.normal(0, 0.0003, 3)) for a in actual]
     result = refine(start, patches, [(0.0002, 0.00002)] * len(start))
+    assert not result.used and result.reason == "stations already agree"
     assert point_errors(result.poses, actual, patches) <= 1.1 * point_errors(start, actual, patches)
 
 

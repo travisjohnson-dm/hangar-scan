@@ -22,6 +22,9 @@ PAIR_POINTS = 15000
 # that lets the bias swing a station several mm in directions the overlap barely holds.
 PAIR_WEIGHT = 5
 POINT_SIGMA_M = 0.0005
+# Stations that agree this well are within the matching's own bias (about 0.25 mm), so
+# a better-looking overlap would not mean better poses.
+MIN_DISAGREEMENT_M = 0.0006
 MIN_IMPROVEMENT = 0.2  # smaller gains in the held-out residual are noise, not better poses
 
 
@@ -122,7 +125,9 @@ def refine(poses: list[np.ndarray], patches: list[Patch], sigmas: list[tuple[flo
     before, after = held_out(poses), held_out(current)
     moves = [np.linalg.norm(c[:3, 3] - p[:3, 3]) for c, p in zip(current, poses)]
     too_far = [k for k, m in enumerate(moves) if m > 4 * sigmas[k][0]]
-    if too_far:
+    if before < MIN_DISAGREEMENT_M:
+        reason = "stations already agree"
+    elif too_far:
         reason = f"{len(too_far)} stations moved further than their hangar fix allows"
     elif after > (1 - MIN_IMPROVEMENT) * before:
         reason = "held-out overlaps did not clearly improve"
