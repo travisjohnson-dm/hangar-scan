@@ -49,6 +49,7 @@ config/platforms.yaml        # robots, drones, arms: reach, payload, joint limit
 config/scene.yaml            # fixed mounts, fiducials, rails, pillars (everything in the BOM)
 sim/                         # TRUTH SIDE: loads STLs, raycasts sensors, adds noise, moves robots, collisions, scoring
 pipeline/                    # ROBOT SIDE: search, occupancy map, planner, localization, registration, merge, PLY writer
+interface/                   # message types that cross the wall, plain data only
 runner/                      # the only module that imports both sides; passes sensor packets and commands across
 viewer/                      # web front end (three.js): upload, progress, playback with fast-forward, FOV, paths, collisions
 deploy/                      # Modal job, R2 upload, Vercel config
@@ -71,14 +72,56 @@ docs/                        # BOM PDF source, system write-up, sensor config no
 
 ## Hardware
 
-**TBD: waiting on the BOM research.** Until then, implement sensors as generic parameterized classes (area structured-light camera, line profiler, spinning lidar, terrestrial laser scanner, tracker) driven by `config/sensors.yaml`, with placeholder values clearly marked `# PLACEHOLDER`. Platforms the same way (crane hoist, drone, ground robot, arm on rail).
+Plan v1, merged from `hardware-plan.md` on 2026-12-19. Source for specs, prices and datasheet links: `Hangar Scan: Hardware, Architecture and Bill of Materials.md` (the Perplexity report) or the vendor datasheet. Anything not confirmed stays marked `# PLACEHOLDER` with a note. Sensors and platforms stay generic classes driven by `config/sensors.yaml` and `config/platforms.yaml`; the products below fill them in at milestone 5.
 
-Working concept, to be confirmed:
-- Fast global search with fixed or crane lidar, to find the object and build a coarse occupancy map.
-- A crane-carried high-rate scan head for top surfaces.
-- Mobile close-range scanning (drones and/or low ground robot) for sides and undersides. Remember the 0.9 m clearance under the engines.
-- Precise pose estimation (fiducials and/or laser tracker) so registration error stays well under 3 mm.
-- Skip deep cavities (engine intakes, gear bays) unless time allows.
+### Concept
+
+Survey-grade terrestrial laser scanners (TLS) give the accuracy. A laser tracker gives the pose. Robots make it autonomous. Run several scanners in parallel to keep the scan time down.
+
+### Building blocks
+
+| Role | Product (first choice / alternative) | Notes |
+|---|---|---|
+| Survey scanner (TLS) | Leica RTC500 or RTC700 / Trimble X12, Z+F IMAGER 5016A | The core 3 mm sensor. Static station scans. Keep standoff ≤ about 10 m. Model range noise as a function of range and incidence angle, not the best-case figure. |
+| Ground platform | Boston Dynamics Spot carrying a TLS | Covers the sides and the belly (about 2.0 m clearance), driving between stations. Engines come down to about 0.9 m, so check that the robot plus scanner fits, or scan the nacelles from beside them. Check for an official vendor integration (Trimble X-series on Spot, Leica BLK ARC on Spot). If the survey TLS can't ride on Spot, use a heavier AMR and note it. |
+| Overhead platform | Existing hangar crane (bridge underside about 21.5 m) with a TLS on a hoisted, sway-damped head | Covers the fuselage crown, wing tops and horizontal tail. Reuse the sample's approach for crane positioning (bridge, trolley and hoist encoders), and add the tracker. There's only one bridge, so plan for one crane head. |
+| Pose / control | Leica AT960-LR (alternative AT500) on the perimeter walkway | Measures a reflector/T-Mac on each scanner at every station. A tracker follows one target at a time: robots scan at fixed stations, so the tracker can take turns between them. The aircraft blocks line of sight, so test 1 vs 2 trackers (opposite walkways). |
+| Backup reference | AprilTag panels on walls and columns | Coarse localization and a check on the tracker. Not sensors, so they don't count toward the 20. |
+| Search | The first TLS station scans (low-density, wide) | Finds the object and seeds the occupancy map. Only add a dedicated lidar if search turns out slow. |
+
+Drop from the Perplexity BOM: the total station, the 30–50 target tripods, handheld scanners and human-crew items. Nothing in the run can be manual.
+
+### Sensor count (one product = one sensor; count conservatively)
+
+Each TLS, each tracker and each Spot (it has built-in cameras) counts as one sensor. Every configuration has to stay ≤ 20.
+
+### Configurations to sweep
+
+Code everything so the number of scanners, robots and trackers comes from config. Run all of these on the 787 and on at least two synthetic test objects (for example, a small part and a long beam in random poses) so nothing overfits the plane:
+
+| Config | Ground (Spot+TLS) | Crane TLS | Trackers | Sensors |
+|---|---|---|---|---|
+| A | 1 | 1 | 1 | 4 |
+| B | 3 | 1 | 1 | 8 |
+| C | 3 | 1 | 2 | 9 |
+| D | 5 | 1 | 2 | 13 |
+
+For each run, record: coverage at 3 mm and at 100 mm, RMS error, simulated time to full scan, hardware cost, sensor count and collision count. Produce one comparison table plus a chart (coverage vs time, coverage vs cost) for the write-up and presentation.
+
+### Specs from the report to start from
+
+- Leica RTC500/RTC700: 2M pts/s, 3D point 1.3 mm at 10 m and 3.7 mm at 50 m (1 sigma), range 1.0 mm + 10 ppm, noise 0.2 mm at 10 m, angular 10", 121 x 240 x 254 mm, 5.5 kg, works upright or inverted. Reseller packages about USD 62k / 81k.
+- Trimble X12: 2.187M pts/s, 2.2 mm at 20 m, 6.7 kg, "High" scan 3:07. Z+F 5016A: 2.187M pts/s, noise 0.2-0.3 mm at 10 m, 6.5 kg. Both quote required.
+- Scan time per station: about 1:40 at 6 mm @ 10 m; about 3-4 min at 3 mm @ 10 m (report's estimate).
+- Leica AT960-LR: 1,000 Hz, +/-15 um + 6 um/m, 14.2 kg, reseller USD 74,900. AT500: 100 Hz, same accuracy, reseller USD 41,500.
+- Spot: 0.52-0.70 m walking height. Leica BLK ARC on Spot is only +/-10 mm, so it can't be the 3 mm sensor.
+
+### Open hardware checks
+
+- Spot plus an RTC is roughly 0.77-0.95 m tall before any mount (0.52-0.70 m plus 0.25 m), so it may not fit under the 0.9 m engines.
+- Whether Spot can carry a survey TLS (payload, mount, vendor integration) isn't in the report.
+- A hoisted TLS has to hold still for a whole scan of minutes. The sway-damped head needs a real product and a residual-motion figure.
+- The crane bridge is fixed geometry in the hangar STL at x about -12. Decide how the moving bridge is shown and collision-checked.
 
 ## Milestones (in order)
 
@@ -87,13 +130,14 @@ Working concept, to be confirmed:
 3. Pipeline: search → occupancy map → coverage planner → capture → pose estimation → registration → merge. End-to-end on the 787.
 4. Viewer playback with real models, FOV, paths, collisions.
 5. Fill in the real hardware from the BOM. Tune.
+5b. Run the configuration sweep (see Hardware), pick the winner on coverage, time and cost, and show TJ the comparison before locking the BOM.
 6. Deploy (Vercel + Modal + R2). Local `make run` instructions in the README.
 7. Docs: sensor config with datasheet links, BOM PDF with Notes justifications, write-up (architecture, scan strategy, pose estimation, registration and merging). Optional demo video.
 
 ## Review checkpoints (stop and ask TJ)
 
 - After milestone 1: show the wall test and scorer validation.
-- Before finalizing hardware: show the chosen products and the total cost.
+- Before finalizing hardware (milestone 5b): show the sweep comparison, the chosen products and the total cost.
 - After the first end-to-end point cloud: show coverage, RMS and a preview image.
 - Before anything is pushed to a public repo, deployed, or submitted. TJ does the submitting.
 
