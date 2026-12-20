@@ -5,7 +5,6 @@
 
 import argparse
 import json
-import re
 import subprocess
 import sys
 import threading
@@ -16,12 +15,11 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
+from runner.jobs import FLEETS, MAX_UPLOAD, progress, run_name
 from sim.scene import ROOT, load_mesh
 
 RUNS = ROOT / "runs"
 VIEWER = ROOT / "viewer"
-MAX_UPLOAD = 300_000_000
-PROGRESS = re.compile(r"^(\d+) s .*scan (\d+) at .* ([\d.]+)% of known surface done")
 
 
 class Jobs:
@@ -63,11 +61,10 @@ def describe(name: str) -> dict:
         report = json.loads((folder / "report.json").read_text())
         out |= {"fleet": report["fleet"], "draft": report["draft"], "finished": scene.stat().st_mtime,
                 "coverage": report.get("score", {}).get("coverage_3mm")}
-    elif out["state"] == "running" and (folder / "mission.log").exists():
-        for line in reversed((folder / "mission.log").read_text().splitlines()):
-            if m := PROGRESS.match(line):
-                out |= {"sim_time": int(m[1]), "scans": int(m[2]) + 1, "surface": float(m[3])}
-                break
+    elif out["state"] == "running":
+        out |= progress(folder / "mission.log")
+    elif out["state"] == "failed":
+        out["error"] = f"See runs/{name}/console.txt."
     return out
 
 
@@ -120,11 +117,10 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json({"error": "The file is empty or larger than 300 MB."}, HTTPStatus.BAD_REQUEST)
         query = parse_qs(url.query)
         fleet = query.get("fleet", ["A"])[0]
-        if fleet not in ("A", "B", "C"):
+        if fleet not in FLEETS:
             self.close_connection = True
             return self._json({"error": "Unknown fleet."}, HTTPStatus.BAD_REQUEST)
-        label = re.sub(r"[^A-Za-z0-9_-]+", "-", Path(query.get("name", ["object"])[0]).stem)[:40].strip("-") or "object"
-        name = f"{time.strftime('%Y%m%d-%H%M%S')}-{label}"
+        name, label = run_name(query.get("name", ["object"])[0])
         folder = RUNS / name
         folder.mkdir(parents=True)
         stl, left = folder / f"{label}.stl", size

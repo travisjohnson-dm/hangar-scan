@@ -1,4 +1,4 @@
-.PHONY: setup test score demo run serve sweep
+.PHONY: setup test score demo run serve sweep deploy
 
 setup:
 	uv sync
@@ -26,3 +26,7 @@ serve:
 # Fleets A, B and C on an aircraft, a beam and a small part
 sweep:
 	uv run python -m runner.sweep "$(STL)"
+
+# Publish the hosted web app. Needs the accounts described in deploy/README.md.
+deploy:
+	uv run --group deploy modal deploy -m deploy.modal_app

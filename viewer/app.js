@@ -580,7 +580,7 @@ async function watch(id) {
   for (;;) {
     const s = await fetch(`/api/runs/${encodeURIComponent(id)}`).then((r) => r.json()).catch(() => null);
     if (s?.state === 'done') { $('job').hidden = true; await listRuns(); return open(id); }
-    if (s?.state === 'failed') { $('jobtext').textContent = `The run failed. See runs/${id}/console.txt.`; $('jobbar').hidden = true; return; }
+    if (s?.state === 'failed') { $('jobtext').textContent = `The run failed. ${s.error ?? ''}`; $('jobbar').hidden = true; return; }
     if (s) {
       $('jobtext').textContent = s.state === 'waiting' ? 'Waiting for the current run to finish'
         : s.scans ? `${s.scans} scans, ${clock(s.sim_time)} simulated, ${s.surface}% of the surface found so far is scanned` : 'Starting the robots';

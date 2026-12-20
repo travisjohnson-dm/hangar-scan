@@ -1,0 +1,39 @@
+"""Run files in a private Cloudflare R2 bucket (S3 API). Keys look like runs/<id>/<file>."""
+
+import os
+from pathlib import Path
+
+
+class Store:
+    def __init__(self):
+        import boto3
+        from botocore.config import Config
+
+        self.bucket = os.environ["R2_BUCKET"]
+        self.s3 = boto3.client(
+            "s3", endpoint_url=f"https://{os.environ['R2_ACCOUNT_ID']}.r2.cloudflarestorage.com", region_name="auto",
+            aws_access_key_id=os.environ["R2_ACCESS_KEY_ID"], aws_secret_access_key=os.environ["R2_SECRET_ACCESS_KEY"],
+            config=Config(signature_version="s3v4"))
+
+    def runs(self) -> list[str]:
+        pages = self.s3.get_paginator("list_objects_v2").paginate(Bucket=self.bucket, Prefix="runs/", Delimiter="/")
+        return [p["Prefix"].split("/")[1] for page in pages for p in page.get("CommonPrefixes", [])]
+
+    def get(self, key: str) -> bytes | None:
+        try:
+            return self.s3.get_object(Bucket=self.bucket, Key=key)["Body"].read()
+        except self.s3.exceptions.NoSuchKey:
+            return None
+
+    def put(self, key: str, data: bytes) -> None:
+        self.s3.put_object(Bucket=self.bucket, Key=key, Body=data)
+
+    def download(self, key: str, path: Path) -> None:
+        self.s3.download_file(self.bucket, key, str(path))
+
+    def upload(self, key: str, path: Path) -> None:
+        self.s3.upload_file(str(path), self.bucket, key)  # in parts when large
+
+    def link(self, key: str, file_name: str, seconds: int) -> str:
+        return self.s3.generate_presigned_url("get_object", ExpiresIn=seconds, Params={
+            "Bucket": self.bucket, "Key": key, "ResponseContentDisposition": f'attachment; filename="{file_name}"'})

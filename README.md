@@ -32,6 +32,8 @@ every finished run in `runs/`.
 
     make serve                                          # http://localhost:8000
 
+The same app can be hosted online: see [deploy/README.md](deploy/README.md).
+
 Fleet comparison on an aircraft, a beam and a small part, then its table and charts:
 
     make sweep STL=assets/samples/b787_10.stl
@@ -47,4 +49,4 @@ tracker have no openly licensed CAD, so `viewer/build_models.py` models them to 
 dimensions. The viewer moves the hangar's crane bridge, while the simulation keeps it as a fixed
 obstacle and collision-checks only the hoist cable and scan head.
 
-Status: milestone 4. Hardware values still to be confirmed are marked PLACEHOLDER.
+Status: milestone 5. Hardware values still to be confirmed are marked PLACEHOLDER.
