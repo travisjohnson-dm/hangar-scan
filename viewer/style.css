@@ -28,7 +28,7 @@ aside section { padding: 10px 12px; pointer-events: auto; }
 .robot:hover { background: rgba(255, 255, 255, .05); }
 .robot b { font-weight: 600; } .robot span { color: var(--dim); } .robot .wide { grid-column: 1 / -1; }
 #events { list-style: none; margin: 0; padding: 0; overflow: auto; color: var(--dim); }
-#events li { display: grid; grid-template-columns: 44px 1fr; padding: 2px 0; }
+#events li { display: grid; grid-template-columns: 54px 1fr; padding: 2px 0; }
 #events .collision { color: var(--bad); font-weight: 600; }
 dl { display: grid; grid-template-columns: 1fr auto; gap: 3px 10px; margin: 0; }
 dt { color: var(--dim); } dd { margin: 0; text-align: right; font-weight: 600; }
