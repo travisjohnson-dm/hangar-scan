@@ -1,2 +1,92 @@
-# Filled in at milestone 2 (generic platforms), then milestone 5 (real hardware).
-platforms: []
+# Robots. Every value is a PLACEHOLDER until the hardware plan is settled: plausible
+# for the class, but no real product. Lengths in m, angles in deg, speeds per second.
+#
+# A platform is a chain of joints; each joint moves a link of the same name. `home`
+# is the start and dock position. Capsules are the collision shapes. `hangar: false`
+# marks parts that ride on the building structure.
+platforms:
+  - id: crane                  # PLACEHOLDER
+    kind: crane_hoist
+    product: PLACEHOLDER
+    base: {xyz: [0, 0, 20.5]}
+    joints:
+      - {name: x, type: prismatic, axis: [1, 0, 0], limits: [-34, 34], max_speed: 0.6, max_accel: 0.2}
+      - {name: y, type: prismatic, axis: [0, 1, 0], limits: [-30, 30], max_speed: 0.5, max_accel: 0.2}
+      - {name: z, type: prismatic, axis: [0, 0, 1], limits: [-19, -1.5], max_speed: 0.3, max_accel: 0.2}
+    home: [30, 0, -1.5]
+    settle_s: 8.0              # payload sway after a move
+    jitter_m: 0.002
+    jitter_deg: 0.02
+    localization: {mode: encoder, bias_m: 0.01}
+    capsules:
+      - {link: z, to_parent: true, radius: 0.1, hangar: false}   # hoist cable
+      - {link: z, start: [-0.5, 0, 0], end: [0.5, 0, 0], radius: 0.3}
+    sensors:
+      - {id: crane_cam, spec: area_camera, link: z, xyz: [0, 0, -0.3], rpy_deg: [180, 0, 0]}
+
+  - id: drone                  # PLACEHOLDER
+    kind: drone
+    product: PLACEHOLDER
+    airborne: true
+    joints:
+      - {name: x, type: prismatic, axis: [1, 0, 0], max_speed: 2.0, max_accel: 1.5}
+      - {name: y, type: prismatic, axis: [0, 1, 0], max_speed: 2.0, max_accel: 1.5}
+      - {name: z, type: prismatic, axis: [0, 0, 1], limits: [0.3, 20], max_speed: 1.0, max_accel: 1.0}
+      - {name: yaw, type: revolute, axis: [0, 0, 1], max_speed: 60, max_accel: 90}
+    max_linear_speed: 2.0
+    home: [-30, 28, 0.3, 0]
+    settle_s: 1.0
+    jitter_m: 0.005
+    jitter_deg: 0.1
+    dock_tolerance_m: 0.1
+    battery: {capacity_wh: 250, idle_w: 600, move_w: 60, charge_s: 3600}
+    localization: {mode: dead_reckoning, bias_m: 0.01, bias_deg: 0.2, scale: 0.002, walk_m: 0.01, walk_deg: 0.05}
+    capsules:
+      - {link: yaw, start: [-0.35, 0, 0.05], end: [0.35, 0, 0.05], radius: 0.2}
+      - {link: yaw, start: [0, -0.35, 0.05], end: [0, 0.35, 0.05], radius: 0.2}
+    sensors:
+      - {id: drone_cam, spec: area_camera, link: yaw, xyz: [0.3, 0, 0], rpy_deg: [-90, 0, -90]}
+
+  - id: ground                 # PLACEHOLDER
+    kind: ground_robot
+    product: PLACEHOLDER
+    drive: differential
+    joints:
+      - {name: x, type: prismatic, axis: [1, 0, 0], max_speed: 1.0, max_accel: 0.5}
+      - {name: y, type: prismatic, axis: [0, 1, 0], max_speed: 1.0, max_accel: 0.5}
+      - {name: yaw, type: revolute, axis: [0, 0, 1], max_speed: 45, max_accel: 60}
+    max_linear_speed: 1.0
+    home: [-30, -30, 0]
+    settle_s: 0.5
+    dock_tolerance_m: 0.05
+    battery: {capacity_wh: 500, idle_w: 60, move_w: 120, charge_s: 7200}
+    localization: {mode: dead_reckoning, bias_m: 0.01, bias_deg: 0.2, scale: 0.005, walk_m: 0.005, walk_deg: 0.1}
+    capsules:
+      - {link: yaw, start: [-0.25, -0.1, 0.25], end: [0.25, -0.1, 0.25], radius: 0.2}
+      - {link: yaw, start: [-0.25, 0.1, 0.25], end: [0.25, 0.1, 0.25], radius: 0.2}
+    sensors:
+      - {id: ground_cam, spec: area_camera, link: yaw, xyz: [0, 0, 0.45]}
+
+  - id: rail_arm               # PLACEHOLDER
+    kind: arm_on_rail
+    product: PLACEHOLDER
+    base: {xyz: [0, -33, 0.5]}
+    joints:
+      - {name: x, type: prismatic, axis: [1, 0, 0], limits: [-25, 25], max_speed: 1.5, max_accel: 1.0}
+      - {name: j1, type: revolute, axis: [0, 0, 1], xyz: [0, 0, 0.2], limits: [-180, 180], max_speed: 120, max_accel: 240}
+      - {name: j2, type: revolute, axis: [0, 1, 0], limits: [-120, 120], max_speed: 120, max_accel: 240}
+      - {name: j3, type: revolute, axis: [0, 1, 0], xyz: [0, 0, 0.6], limits: [-160, 160], max_speed: 180, max_accel: 360}
+      - {name: j4, type: revolute, axis: [0, 0, 1], xyz: [0, 0, 0.55], limits: [-180, 180], max_speed: 180, max_accel: 360}
+      - {name: j5, type: revolute, axis: [0, 1, 0], limits: [-120, 120], max_speed: 180, max_accel: 360}
+      - {name: j6, type: revolute, axis: [0, 0, 1], xyz: [0, 0, 0.1], limits: [-350, 350], max_speed: 180, max_accel: 360}
+    home: [0, 0, 0, 0, 0, 0, 0]
+    settle_s: 0.3
+    jitter_m: 0.00005
+    localization: {mode: encoder, bias_m: 0.0005, bias_deg: 0.01}
+    capsules:
+      - {link: x, start: [0, 0, 0], radius: 0.2}
+      - {link: j2, start: [0, 0, 0], end: [0, 0, 0.6], radius: 0.09}
+      - {link: j3, start: [0, 0, 0], end: [0, 0, 0.55], radius: 0.07}
+      - {link: j6, start: [0, 0, 0], end: [0, 0, 0.1], radius: 0.08}
+    sensors:
+      - {id: arm_profiler, spec: line_profiler, link: j6, xyz: [0, 0, 0.2]}
