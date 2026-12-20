@@ -193,6 +193,11 @@ Measured on the 57 stations of the full 787 run, 2026-12-19:
 - Small part: stored 3.5 min after upload, 99.3% at 3 mm, RMS 0.38 mm.
 - Full 787: stored 49 min after upload, 96.1% at 3 mm, 99.1% at 100 mm, RMS 0.42 mm, 61 min simulated, 0 collisions, 261M points. The 3.4 GB PLY downloaded in under 3 min. Both were downloaded and scored again on TJ's Mac with the same result.
 
+### Documents, 2026-12-20
+
+- `docs/write-up.md`, `docs/bom.md` (PDFs made by `docs/build.py`) and `docs/sensors.md`. The final BOM total is USD 327,238: the 303,400 above plus 6 reflectors at 3,973 each.
+- The tracker check flagged the bad stations in both stress tests: 16 of 44 with 5 times the crane motion, 41 of 44 with the hangar 5 mm off (current code), and none in normal runs.
+
 ### Open hardware checks
 
 - Spot plus an RTC is roughly 0.77-0.95 m tall before any mount (0.52-0.70 m plus 0.25 m), so it may not fit under the 0.9 m engines.

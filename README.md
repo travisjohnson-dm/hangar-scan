@@ -1,7 +1,13 @@
 # hangar-scan
 
 Autonomous hangar scanning simulation for the GMR Hangar Scan Challenge.
-[CLAUDE.md](CLAUDE.md) holds the rules, architecture and milestones.
+
+**Live: https://travis42593--hangar-scan-web.us-east.modal.run**
+
+- [How it works](docs/write-up.md) ([PDF](docs/write-up.pdf)): architecture, scan strategy, positioning, stitching, results and limits
+- [Bill of materials](docs/BOM.pdf)
+- [Sensor configuration](docs/sensors.md), with datasheet links
+- [CLAUDE.md](CLAUDE.md): working notes, with every measurement and decision
 
 Needs [uv](https://docs.astral.sh/uv/), which installs Python 3.11 and the rest.
 
@@ -49,4 +55,4 @@ tracker have no openly licensed CAD, so `viewer/build_models.py` models them to 
 dimensions. The viewer moves the hangar's crane bridge, while the simulation keeps it as a fixed
 obstacle and collision-checks only the hoist cable and scan head.
 
-Status: milestone 5. Hardware values still to be confirmed are marked PLACEHOLDER.
+Hardware values that are assumptions are marked PLACEHOLDER in `config/`.

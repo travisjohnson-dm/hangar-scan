@@ -9,9 +9,9 @@ fleets:
   B: {spot: 3, crane: 1, tracker: 1}
   C: {spot: 5, crane: 1, tracker: 1}
 
-# Per unit, scanner and tracker included. From the report unless marked.
+# Per unit, scanner and tracker included. Reflectors (USD 3,973 each) and unpriced items are in docs/bom.md.
 prices_usd:
-  spot: 136500     # Spot 74,500 (PLACEHOLDER: 2020 list price, current one is quote only) + RTC500 package 62,000 (reseller)
+  spot: 136500     # Spot 74,500 (PLACEHOLDER: 2020 list price, current one is quote only) + RTC500 package 62,000 (reseller list price)
   crane: 92000     # RTC500 package 62,000 + stabilised head and controls 30,000 (PLACEHOLDER)
   tracker: 74900   # AT960-LR, reseller
 

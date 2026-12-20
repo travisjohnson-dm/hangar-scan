@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 400" font-family="Helvetica, Arial, sans-serif" font-size="15" role="img" aria-label="The simulator and the robot software are separate. The runner passes only measurements one way and commands the other.">
+  <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#334"/></marker></defs>
+  <rect width="960" height="400" fill="#fff"/>
+  <g stroke="#b9c2cc" fill="#f6f8fa"><rect x="20" y="20" width="290" height="300" rx="8"/><rect x="650" y="20" width="290" height="300" rx="8"/></g>
+  <rect x="390" y="60" width="180" height="220" rx="8" fill="#fff" stroke="#334" stroke-width="2"/>
+  <g fill="#1b2430"><g font-weight="bold" font-size="17"><text x="40" y="52">sim/ (truth side)</text><text x="670" y="52">pipeline/ (robot side)</text><text x="480" y="92" text-anchor="middle">runner/</text></g>
+  <text x="40" y="88">Object STL and hangar STL</text><text x="40" y="116">True robot poses</text><text x="40" y="144">Robot motion, battery, drift</text><text x="40" y="172">Ray-cast scans with noise</text><text x="40" y="200">Tracker readings with noise</text><text x="40" y="228">Collision detection</text><text x="40" y="256">Scoring</text>
+  <text x="670" y="88">Hangar map (published STL)</text><text x="670" y="116">Scan-to-hangar matching</text><text x="670" y="144">Map of the object's surface</text><text x="670" y="172">Station choice and routes</text><text x="670" y="200">Refinement on the object</text><text x="670" y="228">Tracker check</text><text x="670" y="256">Merge and PLY writer</text>
+  <g text-anchor="middle"><text x="480" y="122">Only module that</text><text x="480" y="142">imports both sides</text><text x="480" y="186">Passes plain message</text><text x="480" y="206">types from interface/</text><text x="480" y="250">Logs everything</text></g>
+  <g font-size="13" fill="#4a5563"><text x="40" y="300">Never imports pipeline/</text><text x="670" y="300">Never sees the object STL or true poses</text></g></g>
+  <g stroke="#334" stroke-width="2" fill="none" marker-end="url(#a)"><path d="M310 130H388"/><path d="M570 130H648"/><path d="M650 215H572"/><path d="M390 215H312"/><path d="M480 280V338"/></g>
+  <g font-size="13" fill="#334" text-anchor="middle"><text x="350" y="120">data</text><text x="610" y="120">data</text><text x="610" y="205">commands</text><text x="350" y="205">commands</text><text x="480" y="360" font-size="15">log.jsonl, report.json, output.ply, then viewer/</text></g>
+</svg>

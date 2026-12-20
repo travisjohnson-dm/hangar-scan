@@ -22,7 +22,7 @@ sensors:
     scan_modes:                    # spacing is "x mm @ 10 m"
       search: {spacing_mrad: 2.5, duration_s: 30}   # duration PLACEHOLDER, 25 mm setting
       medium: {spacing_mrad: 0.6, duration_s: 70}   # derived: published 1:40 less 30 s of images
-      fine: {spacing_mrad: 0.3, duration_s: 210}    # PLACEHOLDER: not published; the report estimates 3-4 min
+      fine: {spacing_mrad: 0.3, duration_s: 210}    # PLACEHOLDER: not published; at 2M points/s it needs at least 92 s
 
   - id: at960
     kind: laser_tracker
