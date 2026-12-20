@@ -27,8 +27,24 @@ Full autonomous run, from STL to `output.ply`, `report.json` and logs in `runs/<
     make run STL=path/to/object.stl ARGS="--draft 6"    # coarse check of the whole mission
     uv run python -m runner.preview runs/<id>/output.ply
 
+Web app: upload an STL, follow the run, play it back in 3D and download the PLY. It lists
+every finished run in `runs/`.
+
+    make serve                                          # http://localhost:8000
+
+Fleet comparison on an aircraft, a beam and a small part, then its table and charts:
+
+    make sweep STL=assets/samples/b787_10.stl
+    uv run python -m runner.compare
+
 How it works (`pipeline/mission.py`): search scans find the object, each scan is located
 by matching it to the hangar model, stations are chosen by how much unscanned surface they
 add per second, then overlapping scans are refined on the object and merged on disk.
 
-Status: milestone 3. Hardware values still to be confirmed are marked PLACEHOLDER.
+The viewer (`viewer/`) is plain three.js, with no build step. Spot is the real robot's model
+(MuJoCo Menagerie, BSD-3) and the crane is cut from the hangar file. The Leica scanner and
+tracker have no openly licensed CAD, so `viewer/build_models.py` models them to published
+dimensions. The viewer moves the hangar's crane bridge, while the simulation keeps it as a fixed
+obstacle and collision-checks only the hoist cable and scan head.
+
+Status: milestone 4. Hardware values still to be confirmed are marked PLACEHOLDER.
