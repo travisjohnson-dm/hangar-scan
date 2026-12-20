@@ -6,10 +6,10 @@ import numpy as np
 import open3d as o3d
 import pytest
 
-from sim.scene import Scene
+from sim.scene import ROOT, Scene
 from sim.sensors import RaycastSensor, load_specs, ray_directions
 
-SPECS = load_specs()
+SPECS = load_specs(ROOT / "tests/data/sensors.yaml")
 TOP = 3.0
 
 

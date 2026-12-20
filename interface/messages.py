@@ -34,13 +34,24 @@ class ProprioPacket:
 
 
 @dataclass(frozen=True)
+class TrackerMeasurement:
+    """A laser tracker's 6DoF reading of one target, noise already applied."""
+
+    sensor_id: str
+    timestamp: float
+    target_id: str
+    target_in_sensor: np.ndarray  # (4, 4)
+
+
+@dataclass(frozen=True)
 class Command:
     """pipeline -> sim. Targets are in the robot's own odometry frame.
 
     move_to       {x?, y?, z?, yaw?, speed_scale?}
     follow_path   {waypoints: [{x?, y?, z?, yaw?} | [q...]], speed_scale?, capture?: sensor_id}
     joint_target  {q: [...], speed_scale?}
-    capture       {sensor: sensor_id}
+    capture       {sensor: sensor_id, mode?: scan mode}   long scans stream as many packets
+    track         {sensor: sensor_id, target: target_id}  the target must be standing still
     charge        {to?: 0..1}   only at the robot's dock
     """
 

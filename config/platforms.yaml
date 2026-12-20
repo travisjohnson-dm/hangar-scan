@@ -1,92 +1,79 @@
-# Robots. Every value is a PLACEHOLDER until the hardware plan is settled: plausible
-# for the class, but no real product. Lengths in m, angles in deg, speeds per second.
+# Robots from hardware plan v1. A platform is a chain of joints; each joint moves a
+# link of the same name. Lengths in m, angles in deg, speeds per second. Capsules are
+# collision shapes; `hangar: false` marks parts that ride on the building.
 #
-# A platform is a chain of joints; each joint moves a link of the same name. `home`
-# is the start and dock position. Capsules are the collision shapes. `hangar: false`
-# marks parts that ride on the building structure.
-platforms:
-  - id: crane                  # PLACEHOLDER
-    kind: crane_hoist
-    product: PLACEHOLDER
-    base: {xyz: [0, 0, 20.5]}
+# A fleet says how many of each type to use. Instance k takes the k-th home (or base)
+# and is named <type>_<k>; its sensors and targets are named <type>_<k>_<id>.
+fleets:
+  A: {spot: 1, crane: 1, tracker: 1}
+  B: {spot: 3, crane: 1, tracker: 1}
+  C: {spot: 3, crane: 1, tracker: 2}
+  D: {spot: 5, crane: 1, tracker: 2}
+
+types:
+  spot:
+    kind: ground_robot
+    product: Boston Dynamics Spot
+    datasheet: https://bostondynamics.com/products/spot/
+    builtin_sensors: 1             # its own cameras, counted conservatively
     joints:
+      - {name: x, type: prismatic, axis: [1, 0, 0], max_speed: 1.6, max_accel: 1.0}    # accel PLACEHOLDER
+      - {name: y, type: prismatic, axis: [0, 1, 0], max_speed: 1.6, max_accel: 1.0}    # accel PLACEHOLDER
+      - {name: yaw, type: revolute, axis: [0, 0, 1], max_speed: 90, max_accel: 180}    # PLACEHOLDER
+    max_linear_speed: 1.6
+    homes: [[0, -32, 90], [-16, -32, 90], [16, -32, 90], [-32, -32, 90], [32, -32, 90]]
+    settle_s: 2.0                  # PLACEHOLDER
+    jitter_m: 0.005                # PLACEHOLDER: stance varies each time it stops
+    jitter_deg: 0.3                # PLACEHOLDER
+    sway_m: 0.0002                 # PLACEHOLDER: body motion while standing still
+    sway_deg: 0.001                # PLACEHOLDER
+    sway_period_s: 2.0             # PLACEHOLDER
+    dock_tolerance_m: 0.1          # PLACEHOLDER
+    # 564 Wh with 180 min standby and 90 min average runtime; payload will cut this.
+    battery: {capacity_wh: 564, idle_w: 188, move_w: 188, charge_s: 3600}
+    # PLACEHOLDER: odometry drift is not published
+    localization: {mode: dead_reckoning, bias_m: 0.02, bias_deg: 0.5, scale: 0.01, walk_m: 0.01, walk_deg: 0.2}
+    # Body 1.10 x 0.50 x 0.61 m standing; scanner 0.121 x 0.240 x 0.254 m on a 5 cm mount.
+    capsules:
+      - {link: yaw, start: [-0.35, -0.05, 0.40], end: [0.35, -0.05, 0.40], radius: 0.2}
+      - {link: yaw, start: [-0.35, 0.05, 0.40], end: [0.35, 0.05, 0.40], radius: 0.2}
+      - {link: yaw, start: [-0.35, -0.05, 0.22], end: [0.35, -0.05, 0.22], radius: 0.2}
+      - {link: yaw, start: [-0.35, 0.05, 0.22], end: [0.35, 0.05, 0.22], radius: 0.2}
+      - {link: yaw, start: [0, 0, 0.79], radius: 0.14}
+    sensors:
+      - {id: tls, spec: rtc500, link: yaw, xyz: [0, 0, 0.80]}
+    targets:                       # PLACEHOLDER mount position
+      - {id: tmac, link: yaw, xyz: [-0.30, 0, 0.75]}
+
+  crane:
+    kind: crane_hoist
+    product: Existing hangar crane with a stabilised scan head   # PLACEHOLDER head
+    base: {xyz: [0, 0, 21.0]}      # below the bridge underside at about 21.5 m
+    joints:                        # PLACEHOLDER speeds, accelerations and travel
       - {name: x, type: prismatic, axis: [1, 0, 0], limits: [-34, 34], max_speed: 0.6, max_accel: 0.2}
       - {name: y, type: prismatic, axis: [0, 1, 0], limits: [-30, 30], max_speed: 0.5, max_accel: 0.2}
       - {name: z, type: prismatic, axis: [0, 0, 1], limits: [-19, -1.5], max_speed: 0.3, max_accel: 0.2}
-    home: [30, 0, -1.5]
-    settle_s: 8.0              # payload sway after a move
-    jitter_m: 0.002
-    jitter_deg: 0.02
-    localization: {mode: encoder, bias_m: 0.01}
+    homes: [[30, 0, -1.5]]
+    settle_s: 10.0                 # PLACEHOLDER
+    jitter_m: 0.01                 # PLACEHOLDER: where the hook hangs each time
+    jitter_deg: 0.2                # PLACEHOLDER
+    sway_m: 0.0005                 # PLACEHOLDER: what the stabiliser leaves over
+    sway_deg: 0.002                # PLACEHOLDER
+    sway_period_s: 7.0             # PLACEHOLDER: pendulum of about 12 m
+    localization: {mode: encoder, bias_m: 0.02, bias_deg: 0.0}    # PLACEHOLDER
     capsules:
-      - {link: z, to_parent: true, radius: 0.1, hangar: false}   # hoist cable
-      - {link: z, start: [-0.5, 0, 0], end: [0.5, 0, 0], radius: 0.3}
-    sensors:
-      - {id: crane_cam, spec: area_camera, link: z, xyz: [0, 0, -0.3], rpy_deg: [180, 0, 0]}
+      - {link: z, to_parent: true, radius: 0.1, hangar: false}    # hoist cable
+      - {link: z, start: [-0.35, 0, 0], end: [0.35, 0, 0], radius: 0.25}
+      - {link: z, start: [0, 0, -0.45], radius: 0.14}
+    sensors:                       # inverted, so the blind cone points up
+      - {id: tls, spec: rtc500, link: z, xyz: [0, 0, -0.45], rpy_deg: [180, 0, 0]}
+    targets:                       # PLACEHOLDER mount position
+      - {id: tmac, link: z, xyz: [0.45, 0, -0.30]}
 
-  - id: drone                  # PLACEHOLDER
-    kind: drone
-    product: PLACEHOLDER
-    airborne: true
-    joints:
-      - {name: x, type: prismatic, axis: [1, 0, 0], max_speed: 2.0, max_accel: 1.5}
-      - {name: y, type: prismatic, axis: [0, 1, 0], max_speed: 2.0, max_accel: 1.5}
-      - {name: z, type: prismatic, axis: [0, 0, 1], limits: [0.3, 20], max_speed: 1.0, max_accel: 1.0}
-      - {name: yaw, type: revolute, axis: [0, 0, 1], max_speed: 60, max_accel: 90}
-    max_linear_speed: 2.0
-    home: [-30, 28, 0.3, 0]
-    settle_s: 1.0
-    jitter_m: 0.005
-    jitter_deg: 0.1
-    dock_tolerance_m: 0.1
-    battery: {capacity_wh: 250, idle_w: 600, move_w: 60, charge_s: 3600}
-    localization: {mode: dead_reckoning, bias_m: 0.01, bias_deg: 0.2, scale: 0.002, walk_m: 0.01, walk_deg: 0.05}
-    capsules:
-      - {link: yaw, start: [-0.35, 0, 0.05], end: [0.35, 0, 0.05], radius: 0.2}
-      - {link: yaw, start: [0, -0.35, 0.05], end: [0, 0.35, 0.05], radius: 0.2}
+  tracker:
+    kind: fixed_mount
+    product: Leica AT960-LR on the perimeter walkway
+    # Walkway deck at z = 6.0 m along both long walls; 1.2 m stand is a PLACEHOLDER.
+    bases: [{xyz: [0, -34.8, 7.2]}, {xyz: [0, 34.8, 7.2]}]
     sensors:
-      - {id: drone_cam, spec: area_camera, link: yaw, xyz: [0.3, 0, 0], rpy_deg: [-90, 0, -90]}
-
-  - id: ground                 # PLACEHOLDER
-    kind: ground_robot
-    product: PLACEHOLDER
-    drive: differential
-    joints:
-      - {name: x, type: prismatic, axis: [1, 0, 0], max_speed: 1.0, max_accel: 0.5}
-      - {name: y, type: prismatic, axis: [0, 1, 0], max_speed: 1.0, max_accel: 0.5}
-      - {name: yaw, type: revolute, axis: [0, 0, 1], max_speed: 45, max_accel: 60}
-    max_linear_speed: 1.0
-    home: [-30, -30, 0]
-    settle_s: 0.5
-    dock_tolerance_m: 0.05
-    battery: {capacity_wh: 500, idle_w: 60, move_w: 120, charge_s: 7200}
-    localization: {mode: dead_reckoning, bias_m: 0.01, bias_deg: 0.2, scale: 0.005, walk_m: 0.005, walk_deg: 0.1}
-    capsules:
-      - {link: yaw, start: [-0.25, -0.1, 0.25], end: [0.25, -0.1, 0.25], radius: 0.2}
-      - {link: yaw, start: [-0.25, 0.1, 0.25], end: [0.25, 0.1, 0.25], radius: 0.2}
-    sensors:
-      - {id: ground_cam, spec: area_camera, link: yaw, xyz: [0, 0, 0.45]}
-
-  - id: rail_arm               # PLACEHOLDER
-    kind: arm_on_rail
-    product: PLACEHOLDER
-    base: {xyz: [0, -33, 0.5]}
-    joints:
-      - {name: x, type: prismatic, axis: [1, 0, 0], limits: [-25, 25], max_speed: 1.5, max_accel: 1.0}
-      - {name: j1, type: revolute, axis: [0, 0, 1], xyz: [0, 0, 0.2], limits: [-180, 180], max_speed: 120, max_accel: 240}
-      - {name: j2, type: revolute, axis: [0, 1, 0], limits: [-120, 120], max_speed: 120, max_accel: 240}
-      - {name: j3, type: revolute, axis: [0, 1, 0], xyz: [0, 0, 0.6], limits: [-160, 160], max_speed: 180, max_accel: 360}
-      - {name: j4, type: revolute, axis: [0, 0, 1], xyz: [0, 0, 0.55], limits: [-180, 180], max_speed: 180, max_accel: 360}
-      - {name: j5, type: revolute, axis: [0, 1, 0], limits: [-120, 120], max_speed: 180, max_accel: 360}
-      - {name: j6, type: revolute, axis: [0, 0, 1], xyz: [0, 0, 0.1], limits: [-350, 350], max_speed: 180, max_accel: 360}
-    home: [0, 0, 0, 0, 0, 0, 0]
-    settle_s: 0.3
-    jitter_m: 0.00005
-    localization: {mode: encoder, bias_m: 0.0005, bias_deg: 0.01}
-    capsules:
-      - {link: x, start: [0, 0, 0], radius: 0.2}
-      - {link: j2, start: [0, 0, 0], end: [0, 0, 0.6], radius: 0.09}
-      - {link: j3, start: [0, 0, 0], end: [0, 0, 0.55], radius: 0.07}
-      - {link: j6, start: [0, 0, 0], end: [0, 0, 0.1], radius: 0.08}
-    sensors:
-      - {id: arm_profiler, spec: line_profiler, link: j6, xyz: [0, 0, 0.2]}
+      - {id: head, spec: at960, link: base}

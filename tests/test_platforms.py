@@ -1,9 +1,10 @@
 import numpy as np
 import pytest
 
-from sim.platforms import Platform, Trajectory, check_fleet, load_platforms
+from sim.platforms import Platform, Trajectory, check_fleet, load_fleet, load_platforms
+from sim.scene import ROOT
 
-FLEET = {p.id: p for p in load_platforms()}
+FLEET = {p.id: p for p in load_platforms(ROOT / "tests/data/platforms.yaml") + load_fleet("A") if p.joints}
 
 
 def axis(name, vec, **kw):

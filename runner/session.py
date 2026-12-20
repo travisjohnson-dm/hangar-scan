@@ -10,11 +10,13 @@ from typing import Any
 
 import numpy as np
 
-from interface.messages import Command, CommandResult, ProprioPacket, SensorPacket
+from interface.messages import (
+    Command, CommandResult, ProprioPacket, SensorPacket, TrackerMeasurement,
+)
 from sim.world import World
 
 STATE_PERIOD_S = 0.2
-TO_PIPELINE = (SensorPacket, ProprioPacket, CommandResult)
+TO_PIPELINE = (SensorPacket, ProprioPacket, TrackerMeasurement, CommandResult)
 
 
 def _plain(value: Any) -> Any:
@@ -48,7 +50,7 @@ class Session:
             self._log_message(rejected)
         return rejected
 
-    def step(self) -> list[SensorPacket | ProprioPacket | CommandResult]:
+    def step(self) -> list[SensorPacket | ProprioPacket | TrackerMeasurement | CommandResult]:
         messages, events = self._world.step()
         for event in events:
             event = dict(event)
@@ -100,6 +102,9 @@ class Session:
         elif isinstance(m, ProprioPacket):
             self._write("sim", "proprio", m.timestamp, robot=m.robot_id, joints=m.joint_states,
                         odometry_delta=m.odometry_delta, battery=m.battery)
+        elif isinstance(m, TrackerMeasurement):
+            self._write("sim", "tracker", m.timestamp, sensor=m.sensor_id, target=m.target_id,
+                        target_in_sensor=m.target_in_sensor)
         else:
             self._write("sim", "result", m.timestamp, robot=m.robot_id, command=m.command_type,
                         status=m.status, reason=m.reason)

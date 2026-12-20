@@ -113,13 +113,14 @@ For each run, record: coverage at 3 mm and at 100 mm, RMS error, simulated time 
 - Leica RTC500/RTC700: 2M pts/s, 3D point 1.3 mm at 10 m and 3.7 mm at 50 m (1 sigma), range 1.0 mm + 10 ppm, noise 0.2 mm at 10 m, angular 10", 121 x 240 x 254 mm, 5.5 kg, works upright or inverted. Reseller packages about USD 62k / 81k.
 - Trimble X12: 2.187M pts/s, 2.2 mm at 20 m, 6.7 kg, "High" scan 3:07. Z+F 5016A: 2.187M pts/s, noise 0.2-0.3 mm at 10 m, 6.5 kg. Both quote required.
 - Scan time per station: about 1:40 at 6 mm @ 10 m; about 3-4 min at 3 mm @ 10 m (report's estimate).
-- Leica AT960-LR: 1,000 Hz, +/-15 um + 6 um/m, 14.2 kg, reseller USD 74,900. AT500: 100 Hz, same accuracy, reseller USD 41,500.
-- Spot: 0.52-0.70 m walking height. Leica BLK ARC on Spot is only +/-10 mm, so it can't be the 3 mm sensor.
+- Leica AT960-LR: 1,000 Hz, +/-15 um + 6 um/m, T-Mac rotation +/-0.01 deg typical, 14.2 kg, reseller USD 74,900. AT500: 100 Hz, same accuracy, reseller USD 41,500.
+- Spot ([product page](https://bostondynamics.com/products/spot/)): payload up to 20.43 kg, 0.52-0.70 m walking height, 1.6 m/s, 564 Wh, 90 min average runtime, 60 min recharge. Leica BLK ARC on Spot is only +/-10 mm, so it can't be the 3 mm sensor.
 
 ### Open hardware checks
 
 - Spot plus an RTC is roughly 0.77-0.95 m tall before any mount (0.52-0.70 m plus 0.25 m), so it may not fit under the 0.9 m engines.
-- Whether Spot can carry a survey TLS (payload, mount, vendor integration) isn't in the report.
+- Spot's payload limit covers a 5.5 kg RTC500. A vendor-supported mount for it isn't confirmed.
+- **Tracker reach.** The [AT960 brochure](https://www.fullbright.com.tw/Catalog_file/HM/Leica/Leica_AT960_FB.pdf) gives T-Mac volume as a DIAMETER: 40 m for the LR, 60 m for the XR (so 20 m and 30 m radius). Plain reflectors reach 160 m diameter. From the walkway a T-Mac is out of range at most stations, so the pose method needs a decision before milestone 5.
 - A hoisted TLS has to hold still for a whole scan of minutes. The sway-damped head needs a real product and a residual-motion figure.
 - The crane bridge is fixed geometry in the hangar STL at x about -12. Decide how the moving bridge is shown and collision-checked.
 

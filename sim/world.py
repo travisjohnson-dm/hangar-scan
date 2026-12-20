@@ -11,13 +11,15 @@ from typing import Any
 
 import numpy as np
 
-from interface.messages import Command, CommandResult, ProprioPacket
+from interface.messages import Command, CommandResult, ProprioPacket, TrackerMeasurement
 from sim.collision import CollisionChecker
 from sim.platforms import BASE_AXES, Platform, Trajectory, check_fleet, transform
 from sim.scene import Scene
 from sim.sensors import RaycastSensor, SensorSpec
+from sim.tracker import TrackerSpec, line_of_sight, measure
 
 PROPRIO_PERIOD_S = 0.1
+SLAB_S = 0.5  # long scans are delivered in slabs of this much scan time
 FALL_SPEED_M_S = 5.0
 
 
@@ -33,6 +35,11 @@ class Task:
     trajectory: Trajectory | None = None
     sensor: str | None = None
     next_capture: float = np.inf
+    mode: str = ""  # scan mode of a long scan
+    scan_start: float = 0.0
+    scanned: float = 0.0  # fraction delivered
+    bias: float = 0.0
+    target: str = ""
     charge_from: float = 0.0
     charge_to: float = 0.0
 
@@ -54,12 +61,30 @@ class Robot:
         self.task: Task | None = None
         self.settled_at = 0.0
         self.last_proprio = 0.0
+        self.stance = np.eye(4)  # small offset that changes each time it stops
+        self.sway_phase = rng.uniform(0, 2 * np.pi, 5)
         self.last_odom_frame = self.base_frame(self.odom)
 
     def base_frame(self, q: np.ndarray) -> np.ndarray:
         """Pose of the mobile base (the last of x, y, z, yaw), or of the fixed base."""
         base = [i + 1 for i, n in enumerate(self.platform.names) if n in BASE_AXES]
         return self.platform.forward(q)[base[-1] if base else 0]
+
+    def new_stance(self) -> None:
+        p = self.platform
+        if p.jitter_m or p.jitter_deg:
+            self.stance = transform(self.rng.normal(0, 1, 3) * p.jitter_m,
+                                    self.rng.normal(0, 1, 3) * p.jitter_deg)
+
+    def mounted(self, mount, q: np.ndarray, t: float) -> np.ndarray:
+        """True world pose of a sensor or target, including stance and sway."""
+        p = self.platform
+        link = p.forward(q)[mount.link] @ self.stance
+        if p.sway_m or p.sway_deg:
+            wave = np.sqrt(2) * np.sin(2 * np.pi * t / p.sway_period_s + self.sway_phase)
+            link[:2, 3] += wave[:2] * p.sway_m
+            link = link @ transform(rpy_deg=wave[2:] * p.sway_deg)
+        return link @ mount.offset
 
     @property
     def charge(self) -> float | None:
@@ -91,7 +116,7 @@ class World:
         self,
         scene: Scene,
         platforms: list[Platform],
-        sensor_specs: dict[str, SensorSpec],
+        sensor_specs: dict[str, SensorSpec | TrackerSpec],
         seed: int = 0,
         dt: float = 0.05,
     ):
@@ -101,13 +126,19 @@ class World:
         self.robots = {
             p.id: Robot(p, np.random.default_rng(s)) for p, s in zip(platforms, seeds)
         }
-        self._sensors, self._mounts = {}, {}
+        self._scene = scene
+        self._sensors: dict[str, RaycastSensor] = {}
+        self._trackers: dict[str, tuple[TrackerSpec, np.random.Generator]] = {}
+        self._mounts = {m.id: m for p in platforms for m in p.mounts + p.targets}
+        self._target_owner = {m.id: p.id for p in platforms for m in p.targets}
         for p, s in zip(platforms, seeds[len(platforms):]):
             rng = np.random.default_rng(s)
             for m in p.mounts:
                 spec = dataclasses.replace(sensor_specs[m.spec], id=m.id)
-                self._sensors[m.id] = RaycastSensor(spec, scene, rng)
-                self._mounts[m.id] = m
+                if isinstance(spec, TrackerSpec):
+                    self._trackers[m.id] = (spec, rng)
+                else:
+                    self._sensors[m.id] = RaycastSensor(spec, scene, rng)
         self._checker = CollisionChecker(scene, platforms)
         touching = self._checker.reset([r.true for r in self.robots.values()])
         if touching:
@@ -155,8 +186,22 @@ class World:
             return task
         if command.type == "capture":
             sensor = self._own_sensor(robot, params["sensor"])
-            end = max(now, robot.settled_at) + self._period(sensor)
+            start = max(now, robot.settled_at)
+            if modes := self._sensors[sensor].spec.scan_modes:
+                mode = params.get("mode", "fine")
+                if mode not in modes:
+                    raise Rejected(f"unknown scan mode {mode!r}")
+                return Task(command, now, start + modes[mode].duration_s, sensor=sensor, mode=mode,
+                            scan_start=start, bias=self._sensors[sensor].draw_bias())
+            end = start + self._period(sensor)
             return Task(command, now, end, sensor=sensor, next_capture=end)
+        if command.type == "track":
+            if params["sensor"] not in self._trackers or params["sensor"] not in {m.id for m in p.mounts}:
+                raise Rejected(f"no tracker {params['sensor']!r} on this robot")
+            if params["target"] not in self._target_owner:
+                raise Rejected(f"unknown target {params['target']!r}")
+            spec, _ = self._trackers[params["sensor"]]
+            return Task(command, now, now + spec.acquire_s + spec.measure_s, target=params["target"])
         if command.type == "charge":
             if p.battery is None:
                 raise Rejected("robot has no battery")
@@ -172,12 +217,15 @@ class World:
         raise Rejected(f"unknown command type {command.type!r}")
 
     def _own_sensor(self, robot: Robot, sensor: str) -> str:
-        if sensor not in {m.id for m in robot.platform.mounts}:
+        if sensor not in self._sensors or sensor not in {m.id for m in robot.platform.mounts}:
             raise Rejected(f"no sensor {sensor!r} on this robot")
         return sensor
 
     def _period(self, sensor: str) -> float:
-        return 1.0 / self._sensors[sensor].spec.rate_hz
+        spec = self._sensors[sensor].spec
+        if spec.scan_modes:
+            raise Rejected(f"{sensor} only scans from a standstill")
+        return 1.0 / spec.rate_hz
 
     def _at_dock(self, robot: Robot) -> bool:
         gap = self._base_position(robot, robot.true) - self._base_position(robot, robot.platform.home)
@@ -287,7 +335,19 @@ class World:
                 r.falling = r.platform.id not in touched
                 continue
 
-            if task is not None and task.sensor is not None:
+            if moved:
+                r.new_stance()
+            if task is not None and task.mode:
+                done = np.clip((t1 - task.scan_start) / (task.end - task.scan_start), 0, 1)
+                due = (done - task.scanned) * (task.end - task.scan_start) >= SLAB_S - 1e-9
+                if due or (done >= 1 - 1e-9 and done > task.scanned):
+                    done = 1.0 if done >= 1 - 1e-9 else float(done)
+                    middle = task.scan_start + (task.scanned + done) / 2 * (task.end - task.scan_start)
+                    pose = r.mounted(self._mounts[task.sensor], r.true, middle)
+                    messages.append(self._sensors[task.sensor].scan_slab(
+                        task.mode, task.scanned, done, pose, t1, task.bias))
+                    task.scanned = done
+            elif task is not None and task.sensor is not None:
                 last = min(t1, task.end, t0 + f * self.dt)
                 while task.next_capture <= last + 1e-9:
                     u = np.clip((task.next_capture - t0) / self.dt, 0, 1)
@@ -307,6 +367,9 @@ class World:
                 result = ("aborted", "contact")
             elif task is not None and t1 >= task.end - 1e-9:
                 result = ("done", "")
+                if task.target:
+                    if reason := self._track(r, task, messages):
+                        result = ("aborted", reason)
             if moved and (result or t1 - r.last_proprio >= PROPRIO_PERIOD_S - 1e-9):
                 messages.append(self._proprio(r))
             if result:
@@ -334,11 +397,25 @@ class World:
             events.append({"type": "battery_depleted", "time": self.time, "robot": r.platform.id})
 
     def _capture(self, r: Robot, sensor: str, q: np.ndarray, timestamp: float):
-        mount, p = self._mounts[sensor], r.platform
-        pose = p.forward(q)[mount.link] @ mount.offset
-        if p.jitter_m or p.jitter_deg:
-            pose = pose @ transform(r.rng.normal(0, 1, 3) * p.jitter_m, r.rng.normal(0, 1, 3) * p.jitter_deg)
-        return self._sensors[sensor].capture(pose, timestamp)
+        return self._sensors[sensor].capture(r.mounted(self._mounts[sensor], q, timestamp), timestamp)
+
+    def _track(self, r: Robot, task: Task, messages: list[Any]) -> str:
+        """Measure the target. Returns why not, or "" on success."""
+        sensor, now = task.command.params["sensor"], self.time
+        owner = self.robots[self._target_owner[task.target]]
+        spec, rng = self._trackers[sensor]
+        busy = owner.task is not None and owner.task.trajectory is not None
+        if busy or owner.falling or now - spec.measure_s < owner.settled_at - 1e-9:
+            return "target is moving"
+        middle = now - spec.measure_s / 2
+        tracker = r.mounted(self._mounts[sensor], r.true, middle)
+        target = owner.mounted(self._mounts[task.target], owner.true, middle)
+        others = [(o.platform.spheres(o.true), o.platform.sphere_radius)
+                  for o in self.robots.values() if o is not owner and o is not r]
+        if reason := line_of_sight(spec, self._scene, tracker, target, others):
+            return reason
+        messages.append(TrackerMeasurement(sensor, now, task.target, measure(spec, tracker, target, rng)))
+        return ""
 
     def _proprio(self, r: Robot) -> ProprioPacket:
         frame = r.base_frame(r.odom)

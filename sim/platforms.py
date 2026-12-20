@@ -5,6 +5,7 @@ chain of prismatic and revolute joints read from config/platforms.yaml. Collisio
 shapes are capsules on the links, covered by spheres that always enclose them.
 """
 
+import copy
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -62,7 +63,7 @@ class Localization:
 @dataclass(frozen=True)
 class SensorMount:
     id: str
-    spec: str  # id in sensors.yaml
+    spec: str  # id in sensors.yaml, "" for a tracker target
     link: int
     offset: np.ndarray
 
@@ -79,6 +80,10 @@ class Platform:
         self.settle_s: float = entry.get("settle_s", 0.0)
         self.jitter_m: float = entry.get("jitter_m", 0.0)
         self.jitter_deg: float = entry.get("jitter_deg", 0.0)
+        self.sway_m: float = entry.get("sway_m", 0.0)
+        self.sway_deg: float = entry.get("sway_deg", 0.0)
+        self.sway_period_s: float = entry.get("sway_period_s", 1.0)
+        self.builtin_sensors: int = entry.get("builtin_sensors", 0)
         self.max_linear_speed: float = entry.get("max_linear_speed", np.inf)
         self.dock_tolerance_m: float = entry.get("dock_tolerance_m", 0.1)
         self.base = transform(*(entry.get("base", {}).get(k, (0, 0, 0)) for k in ("xyz", "rpy_deg")))
@@ -93,11 +98,14 @@ class Platform:
         self.battery = Battery(**entry["battery"]) if entry.get("battery") else None
         self.localization = Localization(**entry.get("localization", {"mode": "encoder"}))
         self.links = ["base", *self.names]
-        self.mounts = [
-            SensorMount(m["id"], m["spec"], self.links.index(m["link"]),
-                        transform(m.get("xyz", (0, 0, 0)), m.get("rpy_deg", (0, 0, 0))))
-            for m in entry.get("sensors", [])
-        ]
+        self.mounts, self.targets = (
+            [
+                SensorMount(m["id"], m.get("spec", ""), self.links.index(m["link"]),
+                            transform(m.get("xyz", (0, 0, 0)), m.get("rpy_deg", (0, 0, 0))))
+                for m in entry.get(key, [])
+            ]
+            for key in ("sensors", "targets")
+        )
         self._validate()
         self._build_spheres(entry.get("capsules", []))
 
@@ -285,16 +293,41 @@ class Trajectory:
         return self.start[i] + self._unit[i] * min(s, self._length[i])
 
 
-def load_platforms(path: str | Path = PLATFORMS_YAML) -> list[Platform]:
+def load_platforms(path: str | Path) -> list[Platform]:
+    """Build robots from an explicit `platforms` list."""
     platforms = [Platform(e) for e in yaml.safe_load(Path(path).read_text())["platforms"]]
     check_fleet(platforms)
     return platforms
 
 
+def load_fleet(name: str, path: str | Path = PLATFORMS_YAML) -> list[Platform]:
+    """Build the robots of a named fleet from the type templates."""
+    config = yaml.safe_load(Path(path).read_text())
+    platforms = []
+    for kind, count in config["fleets"][name].items():
+        for k in range(count):
+            entry = copy.deepcopy(config["types"][kind])
+            entry["id"] = f"{kind}_{k + 1}"
+            for plural, single in (("homes", "home"), ("bases", "base")):
+                if plural in entry:
+                    if count > len(entry[plural]):
+                        raise ValueError(f"fleet {name} needs {count} {plural} for {kind}")
+                    entry[single] = entry.pop(plural)[k]
+            for item in entry.get("sensors", []) + entry.get("targets", []):
+                item["id"] = f"{entry['id']}_{item['id']}"
+            platforms.append(Platform(entry))
+    check_fleet(platforms)
+    return platforms
+
+
+def sensor_count(platforms: list[Platform]) -> int:
+    return sum(len(p.mounts) + p.builtin_sensors for p in platforms)
+
+
 def check_fleet(platforms: list[Platform]) -> None:
     ids = [p.id for p in platforms]
-    sensors = [m.id for p in platforms for m in p.mounts]
+    sensors = [m.id for p in platforms for m in p.mounts + p.targets]
     if len(set(ids)) != len(ids) or len(set(sensors)) != len(sensors):
         raise ValueError("platform and sensor ids must be unique")
-    if len(sensors) > MAX_SENSORS:
-        raise ValueError(f"{len(sensors)} sensors configured, the limit is {MAX_SENSORS}")
+    if (total := sensor_count(platforms)) > MAX_SENSORS:
+        raise ValueError(f"{total} sensors configured, the limit is {MAX_SENSORS}")

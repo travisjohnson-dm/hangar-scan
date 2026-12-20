@@ -1,63 +1,33 @@
-# One entry per sensor. Every value below is a PLACEHOLDER until the BOM research
-# lands: no real product, no datasheet, numbers only plausible for the class.
+# One entry per sensor product. Values without a PLACEHOLDER note come from the
+# linked source. "derived" values are worked out from published ones as described.
 sensors:
-  - id: area_camera            # PLACEHOLDER
-    kind: area_camera
-    product: PLACEHOLDER
-    datasheet: null
-    mount: null
-    fov_deg: [50.0, 40.0]
-    resolution: [1200, 960]
-    range_m: [0.5, 3.0]
-    noise_floor_m: 0.0002
-    noise_per_m2: 0.0001
-    angular_noise_deg: 0.005
-    max_incidence_deg: 75.0
-    dropout: 0.02
-    baseline_m: 0.25
-    rate_hz: 2.0
-
-  - id: line_profiler          # PLACEHOLDER
-    kind: line_profiler
-    product: PLACEHOLDER
-    datasheet: null
-    mount: null
-    fov_deg: [60.0, 0.0]
-    resolution: [2048, 1]
-    range_m: [0.3, 2.0]
-    noise_floor_m: 0.0002
-    noise_per_m2: 0.0001
-    angular_noise_deg: 0.005
-    max_incidence_deg: 75.0
-    dropout: 0.02
-    baseline_m: 0.2
-    rate_hz: 500.0
-
-  - id: spinning_lidar         # PLACEHOLDER
-    kind: spinning_lidar
-    product: PLACEHOLDER
-    datasheet: null
-    mount: null
-    fov_deg: [360.0, 45.0]
-    resolution: [1024, 128]
-    range_m: [0.5, 100.0]
-    noise_floor_m: 0.015
-    angular_noise_deg: 0.01
-    max_incidence_deg: 85.0
-    dropout: 0.02
-    rate_hz: 10.0
-
-  - id: terrestrial_scanner    # PLACEHOLDER
+  - id: rtc500
     kind: terrestrial_scanner
-    product: PLACEHOLDER
-    datasheet: null
-    mount: null
-    fov_deg: [360.0, 150.0]
-    elevation_center_deg: 15.0
-    resolution: [5000, 2083]
-    range_m: [0.6, 70.0]
-    noise_floor_m: 0.001
-    angular_noise_deg: 0.005
-    max_incidence_deg: 80.0
-    dropout: 0.02
-    rate_hz: 0.0167
+    product: Leica RTC500
+    datasheet: https://rcdocs.leica-geosystems.com/docs/leica-rtc-series-laser-scanners
+    fov_deg: [360.0, 150.0]        # published 360 x 300; the mirror covers both sides at once
+    elevation_center_deg: 15.0     # derived: 30 deg half-angle blind cone below the scanner
+    range_m: [0.5, 130.0]
+    noise_floor_m: 0.00015         # derived from 0.2 mm @ 10 m and 0.4 mm @ 50 m
+    noise_per_m: 0.000005
+    range_bias_m: 0.001            # range accuracy 1.0 mm (+ 10 ppm, under 0.1 mm here)
+    angular_noise_deg: 0.00278     # 10 arcsec
+    incidence_noise: 1.0           # PLACEHOLDER: noise grows as 1/cos(incidence)
+    max_incidence_deg: 75.0        # PLACEHOLDER: glossy paint, no published figure
+    dropout: 0.01                  # PLACEHOLDER
+    scan_modes:                    # spacing is "x mm @ 10 m"
+      search: {spacing_mrad: 2.5, duration_s: 30}   # duration PLACEHOLDER, 25 mm setting
+      medium: {spacing_mrad: 0.6, duration_s: 70}   # derived: published 1:40 less 30 s of images
+      fine: {spacing_mrad: 0.3, duration_s: 210}    # PLACEHOLDER: report estimates 3-4 min
+
+  - id: at960
+    kind: laser_tracker
+    product: Leica AT960-LR with T-Mac
+    datasheet: https://www.fullbright.com.tw/Catalog_file/HM/Leica/Leica_AT960_FB.pdf
+    range_m: [1.5, 20.0]           # T-Mac volume is 40 m in DIAMETER (XR: 60 m); minimum is a PLACEHOLDER
+    elevation_deg: [-45.0, 45.0]   # PLACEHOLDER
+    position_floor_m: 0.000005     # 1 sigma, from +/-(15 um + 6 um/m) read as 3 sigma
+    position_per_m: 0.000002
+    rotation_deg: 0.005            # 1 sigma, from +/-0.01 deg "typical" read as 2 sigma
+    acquire_s: 5.0                 # PLACEHOLDER: turn to the target and lock
+    measure_s: 1.0                 # PLACEHOLDER: averaging time

@@ -6,11 +6,12 @@ import pytest
 from interface.messages import Command, CommandResult, ProprioPacket, SensorPacket
 from runner.session import Session
 from sim.platforms import Platform, load_platforms
-from sim.scene import Scene
+from sim.scene import ROOT, Scene
 from sim.sensors import load_specs
 from sim.world import World
 
-SPECS = load_specs()
+SPECS = load_specs(ROOT / "tests/data/sensors.yaml")
+GENERIC = ROOT / "tests/data/platforms.yaml"
 
 
 @pytest.fixture(scope="module")
@@ -124,7 +125,7 @@ def test_start_in_contact_is_an_error(scene):
 
 
 def test_hoist_cable_collides_even_when_the_hook_is_clear(scene):
-    crane = next(p for p in load_platforms() if p.id == "crane")
+    crane = next(p for p in load_platforms(GENERIC) if p.id == "crane")
     world = World(scene, [crane], SPECS)
     # Lower beside the box to z = 0.7, below its underside, then travel under it.
     run(world, Command("crane", "move_to", {"x": 5.0}))
@@ -155,7 +156,7 @@ def test_hoist_cable_collides_even_when_the_hook_is_clear(scene):
     ],
 )
 def test_bad_commands_are_rejected(scene, command, reason):
-    world = World(scene, load_platforms(), SPECS)
+    world = World(scene, load_platforms(GENERIC), SPECS)
     result = world.submit(command)
     assert result.status == "rejected" and reason in result.reason
     assert all(r.task is None for r in world.robots.values())
@@ -168,7 +169,7 @@ def test_busy_robot_rejects_a_second_command(scene):
 
 
 def test_differential_drive_never_slides_sideways(scene):
-    ground = next(p for p in load_platforms() if p.id == "ground")
+    ground = next(p for p in load_platforms(GENERIC) if p.id == "ground")
     world = World(scene, [ground], SPECS)
     r = world.robots["ground"]
     world.submit(Command("ground", "move_to", {"x": -26.0, "y": -27.0, "yaw": 3.0}))
@@ -281,7 +282,7 @@ def test_line_profiler_sweeps_along_a_path(scene):
 
 def test_full_fleet_is_deterministic_and_collision_free(scene, tmp_path):
     def once(name):
-        world = World(scene, load_platforms(), SPECS, seed=3)
+        world = World(scene, load_platforms(GENERIC), SPECS, seed=3)
         with Session(world, tmp_path / name) as s:
             s.run([Command("crane", "move_to", {"x": 28.0}), Command("ground", "move_to", {"x": -27.0}),
                    Command("drone", "move_to", {"z": 2.0}), Command("rail_arm", "joint_target", {"q": [1, .2, .3, .2, 0, 0, 0]})])
