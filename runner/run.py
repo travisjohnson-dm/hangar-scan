@@ -48,6 +48,10 @@ def main() -> None:
     parser.add_argument("--no-score", action="store_true")
     parser.add_argument("--keep", action="store_true", help="keep station scans and registration inputs in work/")
     args = parser.parse_args()
+    run(args)
+
+
+def run(args) -> Path:
     out = args.out or ROOT / "runs" / time.strftime("%Y%m%d-%H%M%S")
     out.mkdir(parents=True, exist_ok=True)
     logging.basicConfig(level=logging.INFO, format="%(message)s",
@@ -83,6 +87,8 @@ def main() -> None:
         report["tracker_check"] = {
             "stations": len(np.unique(seen)), "median_mm": round(float(np.median(result.residual_m)) * 1000, 3),
             "worst_mm": round(float(result.residual_m.max()) * 1000, 3), "suspects": [int(s) for s in result.suspects(seen)]}
+    with open(out / "reveal.pkl", "wb") as f:
+        pickle.dump(mission.reveal, f)
     if args.keep:
         with open(out / "work" / "registration.pkl", "wb") as f:
             pickle.dump({**mission.registration, "poses": mission.poses, "truth": truth}, f)
@@ -102,6 +108,7 @@ def main() -> None:
     report["wall_s"] = {"mission": round(flown - began), "stitching": round(merged - flown), "scoring": round(time.time() - merged)}
     (out / "report.json").write_text(json.dumps(report, indent=2, default=float))
     log.info(json.dumps(report, indent=2, default=float))
+    return out
 
 
 if __name__ == "__main__":

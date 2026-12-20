@@ -103,6 +103,7 @@ class Mission:
         self.poses: dict[int, tuple[np.ndarray, np.ndarray]] = {}  # station: matched, refined
         self.registration: dict = {}  # inputs of the last refinement, for inspection
         self.last_scan_s = 0.0
+        self.reveal: list[tuple[int, np.ndarray]] = []  # thinned points each station was first to see, for playback
 
     # --- message handling -------------------------------------------------
 
@@ -542,6 +543,23 @@ class Mission:
         tags = {i: k + 1 for k, i in enumerate(self.robots)}
         placed = [merging.Placed(s.stored, p, s.fix.range_offset_m, tags[s.robot.id]) for s, p in zip(used, result.poses)]
         count = merging.merge(placed, output, cell_m, self.work)
+        self.reveal = self._reveal(used, placed)
         for s in used if not keep else []:
             s.stored.unlink()
         return count, result
+
+    def _reveal(self, used: list[Station], placed: list) -> list[tuple[int, np.ndarray]]:
+        """About a million measured points, each given to the first station that saw its spot."""
+        area = len(self.surface.key) * (self.surface.cell or 0.0) ** 2
+        size = float(np.clip(np.sqrt(area / 1e6), 0.002, 0.05))
+        out, known = [], np.empty(0, np.int64)
+        for s, p in zip(used, placed):
+            rows = np.memmap(s.stored, merging.STORED, "r")
+            local = np.asarray(rows["xyz"][:: max(1, len(rows) // 4_000_000)], float)
+            local *= (1 - p.range_offset_m / np.linalg.norm(local, axis=1))[:, None]
+            world = local @ p.pose[:3, :3].T + p.pose[:3, 3]
+            key, first = np.unique(self._cells(world, size), return_index=True)
+            new = ~np.isin(key, known)
+            known = np.concatenate([known, key[new]])
+            out.append((s.number, world[first[new]].astype(np.float32)))
+        return out
