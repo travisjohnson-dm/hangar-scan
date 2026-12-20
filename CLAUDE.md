@@ -183,7 +183,7 @@ Measured on the 57 stations of the full 787 run, 2026-12-19:
 | Every flat part of the hangar 5 mm (1 sigma) off its model, with the stray-wall fix but before the planner fix | 65.3 | 73.9% | 99.1% | 2.64 | 0 |
 
 - Run the stress tests with `--crane-sway N` and `--hangar-off MM`. The robots aren't told.
-- The planner fix: sparse scans gave made-up surface directions, and the crane kept going back for surface that wasn't there. Two 4 m boxes scan 23-33% faster with it (draft 12), the small part 15% and the beam 5% faster (draft 6). At full resolution the 787 gained nothing and lost 0.8 points of coverage in one run each. Worth a look when tuning.
+- The planner fix: sparse scans gave made-up surface directions, and the crane kept going back for surface that wasn't there. Two 4 m boxes scan 23-33% faster with it (draft 12), the small part 15% and the beam 5% faster (draft 6). At full resolution on the 787 it makes no clear difference. Over seeds 0, 1 and 2, coverage was 95.8, 96.8 and 96.9% with it (mean 96.5) and 96.7, 96.2 and 96.6% without (mean 96.5). Scan time was 61.3, 66.9 and 63.0 min with it (mean 63.7) and 61.4, 63.6 and 70.7 min without (mean 65.2). Checked 2026-12-20; the fix stays. Quote the 787 as about 96.5% in 61 to 67 min, not as one best run.
 - With a hangar off its model the scans share its error. Refinement cut the disagreement between stations from 0.9 to 0.35 mm but was rejected, because 2 stations moved further than allowed.
 - Wall points more than 8 mm off the model used to end up in the cloud. They now count only next to a mapped part of the object.
 
