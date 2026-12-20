@@ -153,13 +153,34 @@ Measured on the 57 stations of the full 787 run, 2026-12-19:
 
 96.3% coverage at 3 mm, 99.1% at 100 mm, RMS 0.41 mm, 0 collisions, 3,531 s simulated scan time, 57 scan stations plus 17 search scans, 4 sensors, 261M points, 3.4 GB. About 18.5 min of computing on TJ's Mac. In a draft run the gaps were mainly the nose, engines and landing gear.
 
+### Fleet comparison, 2026-12-19 (full resolution, `runs/sweep/`)
+
+| Object | Fleet | Sensors | Cost (USD) | Scan time (min) | Coverage 3 mm | Coverage 100 mm | RMS (mm) | Collisions |
+|---|---|---|---|---|---|---|---|---|
+| Beam (30 m) | A | 4 | 303,400 | 20 | 99.7% | 100.0% | 0.48 | 0 |
+| Beam (30 m) | B | 8 | 576,400 | 19 | 99.8% | 100.0% | 0.32 | 0 |
+| Beam (30 m) | C | 12 | 849,400 | 17 | 99.3% | 99.7% | 0.40 | 0 |
+| Small part (2.5 m) | A | 4 | 303,400 | 8 | 99.4% | 100.0% | 0.40 | 0 |
+| Small part (2.5 m) | B | 8 | 576,400 | 8 | 100.0% | 100.0% | 0.31 | 0 |
+| Small part (2.5 m) | C | 12 | 849,400 | 7 | 99.7% | 100.0% | 0.35 | 0 |
+| 787 (68 m) | A | 4 | 303,400 | 61 | 96.3% | 99.2% | 0.43 | 0 |
+| 787 (68 m) | B | 8 | 576,400 | 58 | 96.6% | 99.1% | 0.38 | 0 |
+| 787 (68 m) | C | 12 | 849,400 | 59 | 97.1% | 99.2% | 0.39 | 0 |
+
+- Prices are from the report except two placeholders in `config/platforms.yaml`: Spot (USD 74,500, its 2020 list price) and the crane's stabilised head (USD 30,000).
+- The single crane scanner is the bottleneck on the 787. With 5 Spots the last ground scan ends at 25 min, then the crane works alone until 59 min. 90% of the known surface is done at 39 / 32 / 28 min for A / B / C.
+- The comparison exposed two faults, now fixed: Spots walked into each other (they now keep off each other's whole path), and a beam face no scan had seen was never looked for (the planner now looks behind open edges).
+- Refinement now also leaves poses alone when stations already agree within 0.6 mm. On one beam run it had moved a good station 1.8 mm off.
+- Not decided yet: which fleet to use. TJ picks at checkpoint 5b.
+
 ### Open hardware checks
 
 - Spot plus an RTC is roughly 0.77-0.95 m tall before any mount (0.52-0.70 m plus 0.25 m), so it may not fit under the 0.9 m engines.
 - Spot's payload limit covers a 5.5 kg RTC500. A vendor-supported mount for it isn't confirmed.
 - **Tracker reach.** The [AT960 brochure](https://www.fullbright.com.tw/Catalog_file/HM/Leica/Leica_AT960_FB.pdf) gives T-Mac volume as a DIAMETER: 40 m for the LR, 60 m for the XR (so 20 m and 30 m radius). Plain reflectors reach 160 m diameter. From the walkway a T-Mac is out of range at most stations, which is why the tracker is only a check, with plain reflectors.
 - A hoisted TLS has to hold still for a whole scan of minutes. The sway-damped head needs a real product and a residual-motion figure.
-- The crane bridge is fixed geometry in the hangar STL at x about -12. Decide how the moving bridge is shown and collision-checked.
+- The crane bridge is fixed geometry in the hangar STL at x about -12. The viewer moves it with the scan head. The simulation and the map still treat it as fixed, and only the hoist cable and scan head are collision-checked. TJ to decide if the simulated bridge should move too.
+- Scanner, tracker and scan-head models in the viewer are ours, built to published dimensions, because no openly licensed CAD was found. Spot is the real model (BSD-3).
 
 ## Milestones (in order)
 
