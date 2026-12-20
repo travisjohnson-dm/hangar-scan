@@ -22,7 +22,7 @@ An autonomous robot system has to find an unknown object in a large hangar, scan
 7. Real products only, with real specs: FOV, range, resolution, noise, reach, payload, speeds, battery life, charge time. Use realistic tolerances, not best-case datasheet values.
 8. The viewer shows real product models (URDF, GLB, etc.), never boxes or spheres. It also shows joint motion, drone flight, paths, sensor FOV frustums and fiducial positions. A low frame rate is fine.
 
-Allowed: `sim/` uses the object STL to build the scene, raycast sensor data and detect collisions. `pipeline/` may know the published hangar STL (it's the map), the hangar dimensions and the hardware specs.
+Allowed: `sim/` uses the object STL to build the scene, raycast sensor data and detect collisions. `pipeline/` may know the hangar STL at `assets/hangar.stl` (it's the map; if it differs from the published file, log a warning and carry on, because the judges supply it), the hangar dimensions and the hardware specs.
 
 ## Scoring (from the brief)
 
@@ -116,11 +116,33 @@ For each run, record: coverage at 3 mm and at 100 mm, RMS error, simulated time 
 - Leica AT960-LR: 1,000 Hz, +/-15 um + 6 um/m, T-Mac rotation +/-0.01 deg typical, 14.2 kg, reseller USD 74,900. AT500: 100 Hz, same accuracy, reseller USD 41,500.
 - Spot ([product page](https://bostondynamics.com/products/spot/)): payload up to 20.43 kg, 0.52-0.70 m walking height, 1.6 m/s, 564 Wh, 90 min average runtime, 60 min recharge. Leica BLK ARC on Spot is only +/-10 mm, so it can't be the 3 mm sensor.
 
-### Pose accuracy, measured 2026-12-19
+### Hangar matching accuracy, measured 2026-12-19
 
-120 simulated stations (787 and a tilted 30 m beam, half ground, half crane), starting 0.3 m and 2 deg off: error at 10 m is about 0.1 mm median and 0.73 mm worst, every fix accepted. Starts up to 1 m and 5 deg off give the same result. At 2 m and 15 deg, 2 of 120 failed and both were rejected by the fit check. The tracker check sees about 75% of stations and agrees to 1.8 mm or better.
+Report this as the offset of object points from truth in mm, not as pose error. 120 simulated stations (787 and a tilted 30 m beam), 20 per group and object, starting 0.3 m and 2 deg off. Starting 1 m and 5 deg off gives the same numbers.
 
-Main limit: if the real hangar's surfaces sit 5 mm (1 sigma) off the model, stations disagree by about 7 mm RMS and the fit check does not notice. The challenge simulates the published STL, so this doesn't affect the score, but say so in the write-up. Aligning overlapping scans to each other would reduce it.
+| Stations | Offset from matching alone: median / 95% / worst point |
+|---|---|
+| Ground, within 10 m of the object | 0.02 / 0.06 / 0.16 mm |
+| Crane, within 10 m | 0.3 / 0.6 / 1.3 mm |
+| Beside the long flat walls, object at any distance | 0.05 / 0.2 / 0.4 mm |
+
+- With scanner noise, points under 10 m are 0.38 mm RMS off the surface.
+- Weak directions: position along a long wall is the least supported, but the end walls, columns and trusses still hold it (at least 5.7% of the weight in every full view). It becomes unknowable if the scanner only sees about 15 m. Every such view that was over 10 mm out had at most 0.11% support, and the 3% limit rejected them all.
+- Main limit: if hangar surfaces sit 5 mm (1 sigma) off the model, stations share a shift of about 6 mm and disagree by 3 to 4 mm per axis, and the fit check doesn't notice. Refinement on the object can fix the disagreement but not the shared shift.
+
+### Registration: two layers (decided by TJ 2026-12-19)
+
+1. **Hangar matching** (built, `pipeline/localize.py`) gives every station an absolute pose, its covariance, and the direction it is held least firmly. A fix is used only if `ok`: it fits the map and no direction is weak.
+2. **Scan-to-scan refinement on the object** (planned, `pipeline/refine.py`) makes overlapping stations agree with each other where it counts, on the object's surface.
+
+Plan for layer 2:
+- Object points are what layer 1 leaves over: points more than a few cm from the map. Keep a thinned set per station (about 2 cm cubes, with local normals and the sensor noise at that range and incidence).
+- Pair stations that share enough object surface: same area, normals within 30 deg, matches within a gate that tightens from 30 mm to 3 mm. Point-to-plane residuals, robustly weighted, skipping edges and grazing hits.
+- Solve all station poses together in one least-squares problem, not in a chain, so error can't build up from one scan to the next. Each station's hangar fix stays in as a prior, weighted by its covariance plus an allowance for the hangar not matching its model.
+- The prior matters because the object alone leaves directions free: a fuselage lets scans slide along and roll around it, a flat panel lets them slide in two directions. Use the same support measure as layer 1 and let the prior hold what the overlap doesn't.
+- A station with a weak hangar fix can be used if overlap holds its weak direction. Otherwise the planner rescans from elsewhere.
+- Accept the refined poses only if held-out overlap residuals go down and no station moves further than its prior allows. Otherwise keep layer 1. On the published hangar layer 1 is already good to a fraction of a mm, so refinement must be shown not to make it worse.
+- Test with the cases layer 1 finds hard: the hangar off its model by 5 mm, weak views, a long beam and a smooth cylinder. Report object-point offsets in mm, before and after.
 
 ### Open hardware checks
 
@@ -134,7 +156,7 @@ Main limit: if the real hangar's surfaces sit 5 mm (1 sigma) off the model, stat
 
 1. Repo, layout, `tests/test_wall.py`, load the STLs into the scene, generic raycast sensor, binary PLY writer, scorer reporting coverage at 3 mm and 100 mm plus RMS. Uses the sample `scan.ply` to validate the scorer (expect about 0.13% at 3 mm and about 10.9% at 100 mm).
 2. Generic platforms with kinematic limits, battery, collision detection and logging.
-3. Pipeline: search → occupancy map → coverage planner → capture → pose estimation → registration → merge. End-to-end on the 787.
+3. Pipeline: search → occupancy map → coverage planner → capture → hangar matching → object refinement → merge. End-to-end on the 787.
 4. Viewer playback with real models, FOV, paths, collisions.
 5. Fill in the real hardware from the BOM. Tune.
 5b. Run the configuration sweep (see Hardware), pick the winner on coverage, time and cost, and show TJ the comparison before locking the BOM.

@@ -1,12 +1,16 @@
+import logging
+
 import numpy as np
+import open3d as o3d
 import pytest
 
 from interface.messages import Command, CommandResult, SensorPacket
+from pipeline import hangar_map
 from pipeline.hangar_map import HangarMap
 from pipeline.localize import locate, thin
 from pipeline.tracker_check import compare
 from sim.platforms import Platform, transform
-from sim.scene import Scene
+from sim.scene import HANGAR_STL, Scene
 from sim.sensors import load_specs
 from sim.world import World
 
@@ -66,3 +70,35 @@ def test_tracker_check_agrees_and_singles_out_a_bad_station():
     np.testing.assert_allclose(good.tracker_in_world, tracker, atol=1e-3)
     world[station == 2] += [0.01, 0, 0]
     assert compare(measured, world).suspects(station) == [2]
+
+
+def test_a_different_hangar_file_warns_and_still_works(box_stl, tmp_path, monkeypatch, caplog):
+    """Rewritten with every triangle facing the other way, the worst harmless change."""
+    mesh = o3d.io.read_triangle_mesh(str(HANGAR_STL))
+    mesh.triangles = o3d.utility.Vector3iVector(np.asarray(mesh.triangles)[:, ::-1].copy())
+    mesh.compute_triangle_normals()
+    other = tmp_path / "hangar.stl"
+    o3d.io.write_triangle_mesh(str(other), mesh)
+    monkeypatch.setattr(hangar_map, "_PATH", other)
+    with caplog.at_level(logging.WARNING):
+        different = HangarMap()
+    assert not different.as_published and "differs from the published one" in caplog.text
+    actual, points = scan_from(box_stl, STATIONS[0])
+    fix = locate(different, points, actual @ transform((0.3, -0.3, 0.3), (1, -1, 4)))
+    assert fix.ok and errors(fix, actual)[0] < 0.001
+
+
+def test_published_hangar_gives_no_warning(caplog):
+    assert HangarMap().as_published and caplog.text == ""
+
+
+def test_weak_direction_is_found_when_only_one_wall_and_the_floor_are_seen(hangar, box_stl):
+    actual, points = scan_from(box_stl, ((20, -31, 0.8), (0, 0, 0)))
+    full = locate(hangar, points, actual)
+    at = points @ actual[:3, :3].T + actual[:3, 3]
+    flat = (at[:, 2] < 0.02) | ((at[:, 1] < -35.8) & (at[:, 2] < 5))  # nothing faces along x
+    bare = locate(hangar, points[flat & (np.abs(at[:, 0] - 20) < 8)], actual)
+    assert full.ok and bare.fits and not bare.ok
+    assert bare.weak and abs(bare.weak_direction[0]) > 0.95
+    assert np.sqrt(bare.covariance[3, 3]) > 0.5  # admits it doesn't know x to better than the guess
+    assert np.sqrt(full.covariance[3, 3]) < 0.001

@@ -1,35 +1,39 @@
-"""How accurately does scan-to-hangar matching locate the scanner?
+"""How far off are the object's points after scan-to-hangar matching?
 
-Places the real scanner at random stations around an object, hands only the noisy
-scan and a deliberately wrong starting guess to the pipeline, and compares the
-answer with the simulator's true pose. Development tool, not part of a run.
+Places the real scanner at random stations, hands only the noisy scan and a
+deliberately wrong starting guess to the pipeline, and compares every object point
+with where a perfect scanner at the true pose would have put it. One group of
+stations hugs the long flat walls, where position along the wall could be weakly
+held. Development tool, not part of a run.
 
     uv run python -m runner.localization_check <object.stl> [--stations 30]
 """
 
 import argparse
-import time
 
 import numpy as np
 import open3d as o3d
 
 from interface.messages import Command, CommandResult, SensorPacket, TrackerMeasurement
 from pipeline.hangar_map import HangarMap
-from pipeline.localize import RangeModel, locate, thin
+from pipeline.localize import locate, thin
 from pipeline.tracker_check import compare
 from sim.platforms import load_fleet, transform
 from sim.scene import Scene
 from sim.sensors import load_specs
 from sim.world import World
 
-LEVER_M = 10.0  # planned maximum standoff
+STANDOFF_M = 10.0  # planned maximum
+POINTS_PER_STATION = 5000
+EDGE_M = 0.05  # further off than this along the beam, it struck something else
+HANGARS = 5  # different random distortions of the hangar
 VARIANTS = {
     "as planned": {},
-    "range offset not solved": {"offset": False},
     "guess off by 1 m, 5 deg": {"guess": (1.0, 5.0)},
-    "guess off by 2 m, 15 deg": {"guess": (2.0, 15.0)},
     "hangar 5 mm off its model": {"hangar": 0.005},
+    "hangar seen only to 15 m": {"reach": 15.0},
 }
+GROUPS = {"ground": "spot_1", "crane": "crane_1", "by long wall": "spot_1"}
 
 
 class Stations:
@@ -50,18 +54,22 @@ class Stations:
     def object_distance(self, points):
         return self.object_surface.compute_distance(o3d.core.Tensor(points.astype(np.float32))).numpy()
 
-    def place(self, robot_id: str):
-        """Teleport to a collision-free spot 1.5 to 10 m from the object."""
+    def place(self, group: str):
+        """Teleport to a collision-free spot: within standoff of the object, or within
+        about 5 m of a long wall with the object at any distance."""
+        robot_id, wall = GROUPS[group], group == "by long wall"
         robot = self.world.robots[robot_id]
         while True:
             q = robot.true.copy()
             if robot_id == "spot_1":
                 q[:] = self.rng.uniform([-38, -33, -np.pi], [38, 33, np.pi])
+                if wall:
+                    q[1] = self.rng.choice([-1, 1]) * self.rng.uniform(30.5, 33.2)
             else:
                 q[:] = self.rng.uniform([-34, -30, -16], [34, 30, -2])
             mount = robot.platform.mounts[0]
             at = (robot.platform.forward(q)[mount.link] @ mount.offset)[:3, 3]
-            if not 1.5 < self.object_distance(at[None])[0] < LEVER_M:
+            if not 1.5 < self.object_distance(at[None])[0] < (np.inf if wall else STANDOFF_M):
                 continue
             old, robot.true = robot.true, q
             if not self.world._checker.reset([r.true for r in self.world.robots.values()]):
@@ -96,7 +104,16 @@ class Stations:
             found += [(m.position, mounting) for m in messages if isinstance(m, TrackerMeasurement)]
         return found
 
-    def distort(self, points, pose, sigma):
+    def object_points(self, points, pose):
+        """Which points hit the object, and where a perfect scanner would put them."""
+        beams = points / np.linalg.norm(points, axis=1)[:, None] @ pose[:3, :3].T
+        distance, _, geometry = self.scene.cast(np.broadcast_to(pose[:3, 3], beams.shape), beams)
+        on = np.flatnonzero(geometry == self.scene.object_id)
+        if len(on) > POINTS_PER_STATION:
+            on = self.rng.choice(on, POINTS_PER_STATION, replace=False)
+        return points[on], pose[:3, 3] + beams[on] * distance[on, None]
+
+    def distort(self, points, pose, sigma, version):
         """As if every flat part of the real hangar sat a few mm from its model."""
         at = points @ pose[:3, :3].T + pose[:3, 3]
         hit = self.hangar_surface.compute_closest_points(o3d.core.Tensor(at.astype(np.float32)))
@@ -105,84 +122,111 @@ class Stations:
         # The same distortion for every station, as in a real building.
         plane = np.round(np.column_stack([normal * 50, np.einsum("ij,ij->i", normal, foot) * 20])).astype(int)
         planes, group = np.unique(plane, axis=0, return_inverse=True)
-        shift = np.array([np.random.default_rng(abs(hash(tuple(p)))).normal(0, sigma) for p in planes.tolist()])
+        shift = np.array([np.random.default_rng(abs(hash((version, *p)))).normal(0, sigma) for p in planes.tolist()])
         shift = shift[group.ravel()]
         on_hangar = np.linalg.norm(at - foot, axis=1) < 0.05
         return (at + normal * (shift * on_hangar)[:, None] - pose[:3, 3]) @ pose[:3, :3]
 
 
+def spread(x) -> str:
+    """median / 95% / worst, in mm"""
+    x = np.asarray(x) * 1000
+    return f"{np.median(x):7.2f}{np.percentile(x, 95):7.2f}{x.max():7.2f}"
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("object_stl")
-    parser.add_argument("--stations", type=int, default=30, help="per robot")
+    parser.add_argument("--stations", type=int, default=20, help="per group")
     parser.add_argument("--seed", type=int, default=0)
     args = parser.parse_args()
     stations, hangar = Stations(args.object_stl, args.seed), HangarMap()
     rng = np.random.default_rng(args.seed + 1)
-    rows = {v: [] for v in VARIANTS}
-    clouds = []
-    readings = []
-    seconds = []
-    for robot in ["spot_1"] * args.stations + ["crane_1"] * args.stations:
-        true = stations.place(robot)
-        points = stations.scan(robot)
-        for name, v in VARIANTS.items():
-            metres, degrees = v.get("guess", (0.3, 2.0))
-            away, axis = rng.normal(size=3), rng.normal(size=3)
-            away, axis = away / np.linalg.norm(away), axis / np.linalg.norm(axis)
-            guess = true @ transform(away * metres)
-            guess[:3, :3] = guess[:3, :3] @ o3d.geometry.get_rotation_matrix_from_axis_angle(axis * np.radians(degrees))
-            measured = stations.distort(points, true, v["hangar"]) if "hangar" in v else points
-            model = RangeModel() if v.get("offset", True) else RangeModel(offset_sigma_m=0.0)
-            start = time.perf_counter()
-            fix = locate(hangar, thin(measured), guess, model)
-            seconds.append(time.perf_counter() - start)
-            error = np.linalg.inv(true) @ fix.sensor_in_world
-            turn = np.arccos(np.clip((np.trace(error[:3, :3]) - 1) / 2, -1, 1))
-            move = np.linalg.norm(error[:3, 3])
-            rows[name].append((robot, move, np.degrees(turn), np.hypot(move, turn * LEVER_M), fix.ok,
-                               fix.matched, fix.residual_m, true[:3, :3] @ error[:3, 3]))
-            if name == "as planned":
-                readings += [(len(clouds), p, fix.sensor_in_world @ [*m, 1]) for p, m in stations.track(robot)]
-                r = np.linalg.norm(points, axis=1)
-                near = r < LEVER_M
-                truly = points[near] @ true[:3, :3].T + true[:3, 3]
-                hit = stations.object_distance(truly) < 0.02
-                fixed = points[near] * (1 - fix.range_offset_m / r[near])[:, None]
-                stitched = fixed @ fix.sensor_in_world[:3, :3].T + fix.sensor_in_world[:3, 3]
-                clouds.append((stations.object_distance(truly[hit]), stations.object_distance(stitched[hit])))
+    rows, readings, count, edge, sampled = [], [], 0, 0, 0
+    for group in GROUPS:
+        for _ in range(args.stations):
+            true = stations.place(group)
+            points = stations.scan(GROUPS[group])
+            seen, ideal = stations.object_points(points, true)
+            # Near an outline a slightly deflected beam can miss the object altogether.
+            # That is not a placement error, so count those points apart.
+            on = np.abs(np.linalg.norm(seen, axis=1) - np.linalg.norm(ideal - true[:3, 3], axis=1)) < EDGE_M
+            edge, sampled = edge + np.sum(~on), sampled + len(on)
+            seen, ideal = seen[on], ideal[on]
+            count += 1
+            for name, v in VARIANTS.items():
+                metres, degrees = v.get("guess", (0.3, 2.0))
+                away, axis = rng.normal(size=3), rng.normal(size=3)
+                guess = true @ transform(away / np.linalg.norm(away) * metres)
+                turn = axis / np.linalg.norm(axis) * np.radians(degrees)
+                guess[:3, :3] = guess[:3, :3] @ o3d.geometry.get_rotation_matrix_from_axis_angle(turn)
+                measured = stations.distort(points, true, v["hangar"], count % HANGARS) if "hangar" in v else points
+                if "reach" in v:
+                    measured = measured[np.linalg.norm(measured, axis=1) < v["reach"]]
+                fix = locate(hangar, thin(measured), guess)
+                found = fix.sensor_in_world
+                # The same measured points placed with the matched and the true pose.
+                shift = (seen @ found[:3, :3].T + found[:3, 3]) - (seen @ true[:3, :3].T + true[:3, 3])
+                r = np.linalg.norm(seen, axis=1)
+                stitched = (seen * (1 - fix.range_offset_m / r)[:, None]) @ found[:3, :3].T + found[:3, 3]
+                rows.append(dict(
+                    group=group, name=name, fix=fix, hangar=count % HANGARS, range=r, shift=shift, total=stitched - ideal,
+                    surface=stations.object_distance(stitched) if len(seen) else np.empty(0),
+                    raw=stations.object_distance(seen @ true[:3, :3].T + true[:3, 3]) if len(seen) else np.empty(0),
+                    position=found[:3, 3] - true[:3, 3],
+                ))
+                if name == "as planned":
+                    readings += [(count, p, found @ [*m, 1]) for p, m in stations.track(GROUPS[group])]
 
-    print(f"{args.stations} ground and {args.stations} crane stations, errors as median / 95% / worst\n")
-    print(f"{'':27}{'position, mm':>22}{'rotation, deg':>27}{'at 10 m, mm':>22}   accepted  bad but accepted")
-    for name, data in rows.items():
-        move, turn, reach = (np.array([d[i] for d in data]) for i in (1, 2, 3))
-        ok = np.array([d[4] for d in data])
-        line = f"{name:27}"
-        for x, k, width, digits in ((move, 1000, 7, 2), (turn, 1, 8, 4), (reach, 1000, 7, 2)):
-            line += "".join(f"{v * k:{width + 1}.{digits}f}" for v in (np.median(x), np.percentile(x, 95), x.max()))
-        print(line + f"   {ok.sum():3}/{len(ok)}  {np.sum(ok & (reach > 0.01)):3}")
-    shifts = np.array([d[7] for d in rows["hangar 5 mm off its model"] if d[4]]) * 1000
-    print(f"  hangar off its model: common shift {np.linalg.norm(shifts.mean(0)):.2f} mm, disagreement between "
-          f"stations {np.sqrt(np.mean(np.sum((shifts - shifts.mean(0)) ** 2, axis=1))):.2f} mm RMS")
-    good, bad = ([d for v in rows.values() for d in v if (d[3] > 0.02) == is_bad] for is_bad in (False, True))
-    for name, group in (("good", good), ("bad (over 20 mm)", bad)):
-        if group:
-            m, r = np.array([d[5] for d in group]), np.array([d[6] for d in group]) * 1000
-            print(f"  {name}: {len(group)} fixes, matched {m.min():.3f} to {m.max():.3f}, residual {r.min():.2f} to {r.max():.2f} mm")
-    for robot in ("spot_1", "crane_1"):
-        x = np.array([d[3] for d in rows["as planned"] if d[0] == robot]) * 1000
-        print(f"  as planned, {robot}: at 10 m {np.median(x):.2f} / {np.percentile(x, 95):.2f} / {x.max():.2f} mm")
-    raw, stitched = (np.concatenate([c[i] for c in clouds]) for i in (0, 1))
-    for name, e in (("true poses", raw), ("matched poses", stitched)):
-        print(f"object points under 10 m with {name:13}: RMS {np.sqrt(np.mean(e**2)) * 1000:.2f} mm, "
-              f"{np.mean(e < 0.003):.1%} within 3 mm ({len(e):,} points)")
+    def pick(name, group, key):
+        chosen = [r for r in rows if r["name"] == name and r["group"] == group and len(r["range"])]
+        return np.concatenate([r[key] for r in chosen])
+
+    print(f"{args.stations} stations per group. Object-point offsets in mm: median, 95%, worst point\n")
+    print(f"{'':42}{'from matching alone':>21}   {'total, with noise':>21}   {'off the surface':>21}  accepted  worst if accepted")
+    for name in VARIANTS:
+        for group in GROUPS:
+            chosen = [r for r in rows if r["name"] == name and r["group"] == group]
+            shift, total = (np.linalg.norm(pick(name, group, k), axis=1) for k in ("shift", "total"))
+            used = [np.linalg.norm(r["shift"], axis=1).max() for r in chosen if r["fix"].ok and len(r["shift"])]
+            print(f"{name:27}{group:15}{spread(shift)}   {spread(total)}   {spread(pick(name, group, 'surface'))}"
+                  f"  {sum(r['fix'].ok for r in chosen):4}/{len(chosen)}  {max(used) * 1000 if used else float('nan'):8.2f}")
+    print(f"left out above: {edge} of {sampled} sampled points whose beam slipped past an edge of the object")
+    healthy = [r for r in rows if "hangar" not in r["name"] or "off" in r["name"]]
+    short = [r for r in rows if "15 m" in r["name"] and r["fix"].fits and len(r["shift"])]
+    wrong = [r["fix"].weak_share for r in short if np.median(np.linalg.norm(r["shift"], axis=1)) > 0.01]
+    print(f"least support: {min(r['fix'].weak_share for r in healthy):.1%} with a full view; "
+          f"at most {max(wrong, default=0):.2%} where a short view was over 10 mm out")
+
+    print("\nRMS offset of object points from matching alone, by direction, mm")
+    print(f"{'':42}{'along wall (x)':>15}{'across (y)':>12}{'up (z)':>9}   weakest direction: x/y/z stations, least support")
+    for name in VARIANTS:
+        for group in GROUPS:
+            fixes = [r["fix"] for r in rows if r["name"] == name and r["group"] == group]
+            x, y, z = np.sqrt(np.mean(pick(name, group, "shift") ** 2, axis=0)) * 1000
+            axes = np.bincount([int(np.abs(f.weak_direction).argmax()) for f in fixes], minlength=3)
+            print(f"{name:27}{group:15}{x:15.2f}{y:12.2f}{z:9.2f}   {axes[0]:3}/{axes[1]}/{axes[2]}"
+                  f"   {min(f.weak_share for f in fixes):.1%}")
+
+    common, apart = [], []
+    for k in range(HANGARS):
+        off = [r["position"] for r in rows if r["name"] == "hangar 5 mm off its model" and r["hangar"] == k]
+        common.append(np.mean(off, axis=0))
+        apart.append(off - common[-1])
+    print(f"\n{HANGARS} hangars off their model: stations share a {np.mean(np.linalg.norm(common, axis=1)) * 1000:.1f} mm "
+          f"shift on average and disagree by x {{:.1f}}, y {{:.1f}}, z {{:.1f}} mm RMS".format(
+              *np.sqrt(np.mean(np.concatenate(apart) ** 2, axis=0)) * 1000))
+    near = [r for r in rows if r["name"] == "as planned" and r["group"] != "by long wall"]
+    for label, key in (("true poses", "raw"), ("matched poses", "surface")):
+        e = np.concatenate([r[key][r["range"] < STANDOFF_M] for r in near])
+        print(f"points under {STANDOFF_M:.0f} m, {label:13}: RMS {np.sqrt(np.mean(e**2)) * 1000:.2f} mm off the surface, "
+              f"{np.mean(e < 0.003):.2%} within 3 mm")
     if len(readings) >= 4:
         check = compare([r[1] for r in readings], [r[2][:3] for r in readings])
         seen = np.array([r[0] for r in readings])
-        print(f"tracker check: {len(np.unique(seen))}/{2 * args.stations} stations visible, disagreement "
+        print(f"tracker check: {len(np.unique(seen))}/{count} stations visible, disagreement "
               f"{np.median(check.residual_m) * 1000:.2f} median / {check.residual_m.max() * 1000:.2f} mm worst, "
               f"{len(check.suspects(seen))} suspect")
-    print(f"matching time {np.median(seconds):.1f} s median")
 
 
 if __name__ == "__main__":

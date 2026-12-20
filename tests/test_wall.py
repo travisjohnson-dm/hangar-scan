@@ -115,16 +115,11 @@ def test_sim_does_not_import_pipeline(path):
         assert not [n for n in names if n.split(".")[0] in ("pipeline", "runner")]
 
 
-def test_hangar_map_loads_only_the_published_hangar(monkeypatch, tmp_path):
+def test_hangar_map_can_only_load_the_hangar_path():
     source = HANGAR_MAP.read_text()
     assert violations(source.replace('"hangar.stl"', '"object.stl"'), PIPELINE_IMPORTS, True)
     assert violations(source, PIPELINE_IMPORTS)  # no other file gets the exception
     assert list(inspect.signature(hangar_map.HangarMap).parameters) == []  # no path to pass in
-    other = tmp_path / "other.stl"
-    other.write_bytes(b"not the hangar")
-    monkeypatch.setattr(hangar_map, "_PATH", other)
-    with pytest.raises(ValueError, match="not the published hangar"):
-        hangar_map.HangarMap()
 
 
 def test_messages_carry_no_truth():

@@ -16,6 +16,10 @@ from pipeline.hangar_map import HangarMap
 GATES_M = (1.5, 0.8, 0.4, 0.2, 0.1, 0.05, 0.02, 0.01)
 MAX_STEPS = 12  # per gate
 THIN_M = 0.25
+WEAK_SHARE = 0.03  # full views of the hangar give 0.05 or more
+# How far off a guess may be, 1 sigma. Far too loose to affect a direction that the scan
+# holds, but it keeps the solution finite, and its uncertainty honest, in one it doesn't.
+GUESS_SIGMA = np.array([np.radians(5)] * 3 + [1.0] * 3)
 RETRIES = [  # metres and degrees of yaw around the guess
     (0, 0, 0, 5), (0, 0, 0, -5), (1, 0, 0, 0), (-1, 0, 0, 0), (0, 1, 0, 0), (0, -1, 0, 0),
     (0, 0, 0.7, 0), (0, 0, -0.7, 0), (0, 0, 0, 12), (0, 0, 0, -12),
@@ -37,12 +41,23 @@ class Fix:
     range_offset_m: float  # measured minus actual range
     residual_m: float  # median distance of matched points to the map
     matched: float  # fraction of points that fit the map
-    position_sigma_m: float  # predicted from the fit, random error only
-    rotation_sigma_deg: float
+    covariance: np.ndarray  # (6, 6) rotation (rad) then position (m), random error only
+    weak_direction: np.ndarray  # world direction in which position is held least firmly
+    weak_share: float  # fraction of the matched points' weight that holds it, 0..1/3
 
     @property
     def ok(self) -> bool:
+        """Safe to use: the scan fits the map and every direction is held."""
+        return self.fits and not self.weak
+
+    @property
+    def fits(self) -> bool:
         return self.matched > 0.6 and self.residual_m < 0.004
+
+    @property
+    def weak(self) -> bool:
+        """One direction rests on so few points that small map errors could shift it."""
+        return self.weak_share < WEAK_SHARE
 
 
 def thin(points: np.ndarray, size: float = THIN_M) -> np.ndarray:
@@ -60,7 +75,7 @@ def locate(hangar: HangarMap, points: np.ndarray, guess: np.ndarray, model: Rang
     """
     best = _register(hangar, points, guess, model)
     for dx, dy, dz, yaw in RETRIES:
-        if best.ok:
+        if best.fits:  # a weak view stays weak from any start
             break
         start = guess.copy()
         start[:3, :3] = Rotation.from_euler("z", yaw, degrees=True).as_matrix() @ start[:3, :3]
@@ -104,7 +119,8 @@ def _register(hangar: HangarMap, points: np.ndarray, guess: np.ndarray, model: R
             prior = 1 / model.offset_sigma_m**2 if free else 1e18
             information[6, 6] += prior
             right[6] -= prior * offset
-            step = np.linalg.solve(information + np.eye(7) * 1e-6, right)
+            information[range(6), range(6)] += 1 / GUESS_SIGMA**2
+            step = np.linalg.solve(information, right)
             rotation = Rotation.from_rotvec(step[:3]).as_matrix() @ rotation
             position = position + step[3:6]
             offset += step[6]
@@ -115,10 +131,13 @@ def _register(hangar: HangarMap, points: np.ndarray, guess: np.ndarray, model: R
     pose = np.eye(4)
     pose[:3, :3], pose[:3, 3] = rotation, position
     if len(residual) < 100:
-        return Fix(pose, offset, np.inf, float(np.mean(keep)), np.inf, np.inf)
-    covariance = np.linalg.inv(information)
+        return Fix(pose, offset, np.inf, float(np.mean(keep)),
+                   np.full((6, 6), np.inf), np.zeros(3), 0.0)
+    # Inverting the whole system first accounts for rotation and range offset being
+    # able to imitate a shift.
+    covariance = np.linalg.inv(information)[:6, :6]
+    variance, direction = np.linalg.eigh(covariance[3:, 3:])
     return Fix(
         pose, float(offset), float(np.median(np.abs(residual))), float(np.mean(keep)),
-        float(np.sqrt(np.trace(covariance[3:6, 3:6]))),
-        float(np.degrees(np.sqrt(np.trace(covariance[:3, :3])))),
+        covariance, direction[:, -1], float(1 / (variance[-1] * weight.sum())),
     )
