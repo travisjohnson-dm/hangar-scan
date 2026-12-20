@@ -25,6 +25,7 @@ Nothing here changes the simulation: the hosted app runs the same command as `ma
 
 ## Limits
 
-Anyone with the link can start a scan, so `web.py` stops at 40 a day and Modal runs at most 4 at
-once. Set a spending limit in Modal as well. Uploads stop at 300 MB, and everyone with the link
+Anyone with the link can start a scan, so `web.py` stops at 40 a day (UTC) and Modal runs at most 4 at
+once. One upload gets 110 minutes of scanning, with no retry, and a restarted machine doesn't get
+more. At Modal's listed rates that puts the worst day at about USD 40. Set a spending limit in Modal as well. Uploads stop at 300 MB, and everyone with the link
 can see every finished scan.

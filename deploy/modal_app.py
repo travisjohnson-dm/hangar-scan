@@ -20,7 +20,8 @@ app = modal.App("hangar-scan", image=image, secrets=[modal.Secret.from_name("han
 
 
 # A full 787 run used 6.2 GB and two to three cores on average, more in bursts.
-@app.function(cpu=8, memory=16384, timeout=4 * 3600, max_containers=4, retries=1)
+# The worker stops itself after 110 minutes, so this timeout is only a backstop.
+@app.function(cpu=8, memory=16384, timeout=2 * 3600, max_containers=4, retries=0)
 def scan(run: str) -> None:
     from deploy.store import Store
     from deploy.worker import scan as work

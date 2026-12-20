@@ -2,7 +2,9 @@
 
 import json
 import shutil
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
@@ -27,6 +29,14 @@ class Folder:
     def put(self, key, data):
         (self.root / key).parent.mkdir(parents=True, exist_ok=True)
         (self.root / key).write_bytes(data)
+
+    def claim(self, key):
+        (self.root / key).parent.mkdir(parents=True, exist_ok=True)
+        try:
+            (self.root / key).open("xb").close()
+        except FileExistsError:
+            return False
+        return True
 
     def download(self, key, path):
         shutil.copy(self.root / key, path)
@@ -77,7 +87,66 @@ def test_refuses_bad_uploads(site, box_stl, monkeypatch):
     monkeypatch.undo()
     monkeypatch.setattr(web, "RUNS_PER_DAY", 0)
     assert post(good) == 429
-    assert not started and not store.runs()
+    assert not started and not store.runs() and not list(store.root.glob("slots/*/*"))
+
+
+def test_daily_limit_holds_for_simultaneous_uploads(site, box_stl, monkeypatch):
+    ask, store, started = site
+    monkeypatch.setattr(web, "RUNS_PER_DAY", 3)
+    data, gate = box_stl.read_bytes(), threading.Barrier(12)
+
+    def post(_):
+        gate.wait()
+        return ask.post("/api/runs?name=x.stl", content=data, headers=VIEWER).status_code
+
+    with ThreadPoolExecutor(12) as pool:
+        codes = sorted(pool.map(post, range(12)))
+    assert codes == [201] * 3 + [429] * 9
+    assert len(started) == len(store.runs()) == 3
+
+
+def test_bucket_gives_a_slot_to_one_caller_only(monkeypatch):
+    from botocore.exceptions import ClientError
+    from botocore.stub import Stubber
+
+    from deploy.store import Store
+
+    for name in ("R2_BUCKET", "R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY"):
+        monkeypatch.setenv(name, "x")
+    store = Store()
+    wanted = {"Bucket": "x", "Key": "slots/d/0", "Body": b"", "IfNoneMatch": "*"}
+    with Stubber(store.s3) as bucket:
+        bucket.add_response("put_object", {}, wanted)
+        bucket.add_client_error("put_object", "PreconditionFailed", http_status_code=412, expected_params=wanted)
+        bucket.add_client_error("put_object", "InternalError", http_status_code=500, expected_params=wanted)
+        assert store.claim("slots/d/0") and not store.claim("slots/d/0")
+        with pytest.raises(ClientError):  # an unclear answer must not start a scan
+            store.claim("slots/d/0")
+
+
+def waiting(store, **more):
+    store.put("runs/a/status.json", json.dumps({"state": "waiting", "fleet": "A", "updated": time.time(), **more}).encode())
+    return lambda: json.loads(store.get("runs/a/status.json"))
+
+
+def test_a_scan_is_stopped_when_its_time_is_up(site, box_stl, monkeypatch):
+    _, store, _ = site
+    status = waiting(store)
+    store.put("runs/a/input.stl", box_stl.read_bytes())
+    monkeypatch.setattr(worker, "BUDGET_S", 3)
+    began = time.time()
+    worker.scan(store, "a", 0.5)
+    assert time.time() - began < 15
+    assert status()["state"] == "failed" and "longer" in status()["error"]
+
+
+def test_a_restarted_machine_gets_no_extra_time(site, monkeypatch):
+    _, store, _ = site
+    started = time.time() - worker.BUDGET_S - 1
+    status = waiting(store, state="running", started=started)
+    monkeypatch.setattr(worker.subprocess, "Popen", lambda *a, **k: pytest.fail("started another scan"))
+    worker.scan(store, "a")
+    assert status()["state"] == "failed" and status()["started"] == started
 
 
 def test_keeps_other_files_private(site):

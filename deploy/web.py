@@ -32,6 +32,13 @@ def looks_like_stl(head: bytes, size: int) -> bool:
     return (binary and size > 84) or (head.lstrip().startswith(b"solid") and b"facet" in head)
 
 
+def claim_slot(store) -> bool:
+    """Take one of today's numbered places (UTC day). Places are never given back, so
+    the limit holds however many uploads arrive at once or fail later."""
+    day = time.strftime("%Y%m%d", time.gmtime())
+    return any(store.claim(f"slots/{day}/{n}") for n in range(RUNS_PER_DAY))
+
+
 def create(store, start: Callable[[str], None]) -> FastAPI:
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
@@ -63,9 +70,6 @@ def create(store, start: Callable[[str], None]) -> FastAPI:
             return refuse("not found", 404)
         if fleet not in FLEETS:
             return refuse("Unknown fleet.", 400)
-        today = time.strftime("%Y%m%d")
-        if sum(r.startswith(today) for r in await run_in_threadpool(store.runs)) >= RUNS_PER_DAY:
-            return refuse("Today's limit of scans is used up. Please try again tomorrow.", 429)
         with tempfile.NamedTemporaryFile(suffix=".stl") as f:
             size = 0
             async for part in request.stream():
@@ -77,6 +81,8 @@ def create(store, start: Callable[[str], None]) -> FastAPI:
             f.seek(0)
             if not looks_like_stl(f.read(4096), size):
                 return refuse("That file could not be read as an STL.", 400)
+            if not await run_in_threadpool(claim_slot, store):
+                return refuse("Today's limit of scans is used up. Please try again tomorrow.", 429)
             run, label = run_name(name)
             run += f"-{os.urandom(3).hex()}"  # two uploads in the same second
             await run_in_threadpool(store.upload, f"runs/{run}/input.stl", Path(f.name))

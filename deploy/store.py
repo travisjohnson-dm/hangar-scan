@@ -28,6 +28,19 @@ class Store:
     def put(self, key: str, data: bytes) -> None:
         self.s3.put_object(Bucket=self.bucket, Key=key, Body=data)
 
+    def claim(self, key: str) -> bool:
+        """Create an empty marker only if nobody has yet. The bucket decides, so of
+        several callers at once exactly one gets True."""
+        from botocore.exceptions import ClientError
+
+        try:
+            self.s3.put_object(Bucket=self.bucket, Key=key, Body=b"", IfNoneMatch="*")
+        except ClientError as error:
+            if error.response["ResponseMetadata"]["HTTPStatusCode"] in (409, 412):
+                return False
+            raise
+        return True
+
     def download(self, key: str, path: Path) -> None:
         self.s3.download_file(self.bucket, key, str(path))
 
