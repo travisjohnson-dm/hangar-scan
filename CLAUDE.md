@@ -187,6 +187,12 @@ Measured on the 57 stations of the full 787 run, 2026-12-19:
 - With a hangar off its model the scans share its error. Refinement cut the disagreement between stations from 0.9 to 0.35 mm but was rejected, because 2 stations moved further than allowed. That was before the planner fix, when the run gave 73.9%. With the current code it was rejected over 1 station.
 - Wall points more than 8 mm off the model used to end up in the cloud. They now count only next to a mapped part of the object.
 
+### Live site, 2026-12-20
+
+- https://travis42593--hangar-scan-web.us-east.modal.run (Modal app `hangar-scan`, R2 bucket `hangar-scan`). One web container stays warm. Limits: 15 scans a day, 110 minutes each. Redeploy with `make deploy`, but not while a scan is running.
+- Small part: stored 3.5 min after upload, 99.3% at 3 mm, RMS 0.38 mm.
+- Full 787: stored 49 min after upload, 96.1% at 3 mm, 99.1% at 100 mm, RMS 0.42 mm, 61 min simulated, 0 collisions, 261M points. The 3.4 GB PLY downloaded in under 3 min. Both were downloaded and scored again on TJ's Mac with the same result.
+
 ### Open hardware checks
 
 - Spot plus an RTC is roughly 0.77-0.95 m tall before any mount (0.52-0.70 m plus 0.25 m), so it may not fit under the 0.9 m engines.
