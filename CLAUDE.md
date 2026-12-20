@@ -171,7 +171,7 @@ Measured on the 57 stations of the full 787 run, 2026-12-19:
 - The single crane scanner is the bottleneck on the 787. With 5 Spots the last ground scan ends at 25 min, then the crane works alone until 59 min. 90% of the known surface is done at 39 / 32 / 28 min for A / B / C.
 - The comparison exposed two faults, now fixed: Spots walked into each other (they now keep off each other's whole path), and a beam face no scan had seen was never looked for (the planner now looks behind open edges).
 - Refinement now also leaves poses alone when stations already agree within 0.6 mm. On one beam run it had moved a good station 1.8 mm off.
-- Not decided yet: which fleet to use. TJ picks at checkpoint 5b.
+- **Decided by TJ 2026-12-19: fleet A is final** (1 Spot, 1 crane scanner, 1 tracker). No second overhead scanner, and the simulated crane bridge stays fixed.
 
 ### Open hardware checks
 
@@ -179,7 +179,7 @@ Measured on the 57 stations of the full 787 run, 2026-12-19:
 - Spot's payload limit covers a 5.5 kg RTC500. A vendor-supported mount for it isn't confirmed.
 - **Tracker reach.** The [AT960 brochure](https://www.fullbright.com.tw/Catalog_file/HM/Leica/Leica_AT960_FB.pdf) gives T-Mac volume as a DIAMETER: 40 m for the LR, 60 m for the XR (so 20 m and 30 m radius). Plain reflectors reach 160 m diameter. From the walkway a T-Mac is out of range at most stations, which is why the tracker is only a check, with plain reflectors.
 - A hoisted TLS has to hold still for a whole scan of minutes. The sway-damped head needs a real product and a residual-motion figure.
-- The crane bridge is fixed geometry in the hangar STL at x about -12. The viewer moves it with the scan head. The simulation and the map still treat it as fixed, and only the hoist cable and scan head are collision-checked. TJ to decide if the simulated bridge should move too.
+- The crane bridge is fixed geometry in the hangar STL at x about -12. The viewer moves it with the scan head. The simulation and the map still treat it as fixed, and only the hoist cable and scan head are collision-checked. TJ decided on 2026-12-19 to leave it that way.
 - Scanner, tracker and scan-head models in the viewer are ours, built to published dimensions, because no openly licensed CAD was found. Spot is the real model (BSD-3).
 
 ## Milestones (in order)
