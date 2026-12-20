@@ -12,7 +12,7 @@ from pipeline.hardware import load_robots
 from pipeline.merge import STORED, Placed, merge
 from pipeline.navigate import RES, CraneMap, GroundMap
 from pipeline.refine import make_patch, refine
-from pipeline.surface import SurfaceMap, grid_coverage
+from pipeline.surface import SurfaceMap, grid_coverage, normals_towards
 from runner import run
 from sim.platforms import transform
 from sim.scorer import stream_ply
@@ -243,3 +243,15 @@ def test_small_mission_end_to_end(raised_box, tmp_path, monkeypatch):
     raw = np.fromfile(play / "points.bin", "<u2", 3 * count).reshape(-1, 3) / 65535
     shown = raw * scene["points"]["size"] + scene["points"]["low"]
     assert np.all(shown > np.array([3, -6, 2.2]) - 0.01) and np.all(shown < np.array([7, -2, 4.2]) + 0.01)
+
+
+def test_sparse_scan_lines_do_not_invent_surface_directions():
+    """Close together along each scan line, far apart across: a flat top must not seem
+    to have sides, or the planner keeps going back for them."""
+    x, y = np.meshgrid(np.arange(-1, 1, 0.004), np.arange(-1, 1, 0.08))
+    top = np.column_stack([x.ravel(), y.ravel(), np.random.default_rng(0).normal(0, 0.0003, x.size)])
+    normal, flat = normals_towards(top, np.array([0.0, 0, 10]))
+    known = np.isfinite(flat)
+    assert (normal[known, 2] > 0.95).all()
+    line = top[np.abs(top[:, 1] + 1) < 1e-6]
+    assert np.isinf(normals_towards(line, np.array([0.0, 0, 10]))[1]).all()

@@ -13,6 +13,7 @@ from scipy.spatial import cKDTree
 
 MAX_INCIDENCE_COS = np.cos(np.radians(70))
 MAX_STANDOFF_M = 12.0
+LINE = 0.05  # neighbours spread less than this across than along say nothing of direction
 GUESS_WEIGHT = 2.0  # an open edge usually hides more than one patch
 _BIN = np.radians(1.5)  # depth-buffer cell for occlusion
 _TABLE = None
@@ -27,16 +28,24 @@ def thin(points: np.ndarray, size: float) -> np.ndarray:
 
 def normals_towards(points: np.ndarray, viewer: np.ndarray, k: int = 10):
     """Unit normals from each point's neighbours, facing the viewer, and flatness
-    (0 is a perfect plane)."""
+    (0 is a perfect plane, infinity means the neighbours don't show a direction)."""
     if len(points) < 4:
-        return np.zeros((len(points), 3)), np.ones(len(points))
-    k = min(k, len(points))
-    _, index = cKDTree(points).query(points, k=k, workers=-1)
-    near = points[index] - points[index].mean(axis=1, keepdims=True)
-    values, vectors = np.linalg.eigh(np.einsum("nki,nkj->nij", near, near))
-    normal = vectors[:, :, 0]
-    normal = normal * np.where(np.einsum("ij,ij->i", normal, viewer - points) < 0, -1, 1)[:, None]
-    return normal, np.sqrt(np.maximum(values[:, 0], 0) / np.maximum(values[:, 1], 1e-18))
+        return np.zeros((len(points), 3)), np.full(len(points), np.inf)
+    tree = cKDTree(points)
+    normal, flat = np.zeros((len(points), 3)), np.full(len(points), np.inf)
+    rows = np.arange(len(points))
+    for count in (k, 4 * k):  # a sparse scan can put the nearest ones all on one line
+        _, index = tree.query(points[rows], k=min(count, len(points)), workers=-1)
+        near = points[index] - points[index].mean(axis=1, keepdims=True)
+        values, vectors = np.linalg.eigh(np.einsum("nki,nkj->nij", near, near))
+        normal[rows] = vectors[:, :, 0]
+        clear = values[:, 1] > LINE * values[:, 2]
+        flat[rows[clear]] = np.sqrt(np.maximum(values[clear, 0], 0) / np.maximum(values[clear, 1], 1e-18))
+        rows = rows[~clear]
+        if len(rows) == 0:
+            break
+    normal *= np.where(np.einsum("ij,ij->i", normal, viewer - points) < 0, -1, 1)[:, None]
+    return normal, flat
 
 
 def grid_coverage(a: np.ndarray, b: np.ndarray) -> np.ndarray:
@@ -145,6 +154,7 @@ class SurfaceMap:
             self.cell = float(np.clip(np.sqrt(3 * area / 30000), 0.05, 0.25))
         points = points[thin(points, self.cell / 3)]
         normal, flat = normals_towards(points, viewer)
+        points, normal, flat = (q[np.isfinite(flat)] for q in (points, normal, flat))
         order = np.argsort(flat, kind="stable")  # let the flattest point speak for its cell
         points, normal = points[order], normal[order]
         _, first = np.unique(self._keys(points, normal), return_index=True)
