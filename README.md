@@ -13,4 +13,11 @@ Needs [uv](https://docs.astral.sh/uv/), which installs Python 3.11 and the rest.
 STL or true poses; `tests/test_wall.py` enforces that. `interface/` holds the
 message types that cross between them.
 
-Status: milestone 1. The end-to-end run (`make run`) arrives with milestone 3.
+`config/platforms.yaml` describes the robots as joint chains with limits, batteries,
+drift and collision capsules. `sim/world.py` moves them on one clock, and
+`runner/session.py` passes messages across the wall and writes `log.jsonl`.
+
+    make demo STL=assets/samples/b787_10.stl
+
+Status: milestone 2, with placeholder hardware. The end-to-end run (`make run`)
+arrives with milestone 3.

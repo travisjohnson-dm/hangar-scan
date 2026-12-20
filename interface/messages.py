@@ -28,14 +28,33 @@ class ProprioPacket:
     robot_id: str
     timestamp: float
     odometry_delta: np.ndarray  # (4, 4) motion since the previous packet
-    joint_states: np.ndarray
-    imu: np.ndarray
+    joint_states: np.ndarray  # encoder/odometry readings, in joint order
+    battery: float | None = None  # 0..1, None when mains powered
+    imu: np.ndarray | None = None  # None until a platform carries a modelled IMU
 
 
 @dataclass(frozen=True)
 class Command:
-    """pipeline -> sim. type: move_to | follow_path | joint_target | capture."""
+    """pipeline -> sim. Targets are in the robot's own odometry frame.
+
+    move_to       {x?, y?, z?, yaw?, speed_scale?}
+    follow_path   {waypoints: [{x?, y?, z?, yaw?} | [q...]], speed_scale?, capture?: sensor_id}
+    joint_target  {q: [...], speed_scale?}
+    capture       {sensor: sensor_id}
+    charge        {to?: 0..1}   only at the robot's dock
+    """
 
     robot_id: str
     type: str
     params: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class CommandResult:
+    """sim -> pipeline. A contact is reported as a bump, not as what was hit."""
+
+    robot_id: str
+    timestamp: float
+    command_type: str
+    status: str  # done | rejected | aborted
+    reason: str = ""
