@@ -69,10 +69,16 @@ class GroundMap:
     def free(self, others=()) -> np.ndarray:
         wall = self.occupied | ~self.seen
         free = ndimage.distance_transform_edt(~wall) * RES > self.robot.radius + MARGIN_M
-        ii, jj = np.mgrid[0:NX, 0:NY]
-        for xy in others:
-            free &= np.linalg.norm(_centre(ii, jj) - xy, axis=-1) > 2 * self.robot.radius + 2 * MARGIN_M
-        return free
+        return free & (self._gap(others) > 2 * self.robot.radius + 2 * MARGIN_M)
+
+    @staticmethod
+    def _gap(others) -> np.ndarray:
+        """Distance from every cell to the nearest place another robot is or will be."""
+        if len(others) == 0:
+            return np.full((NX, NY), np.inf)
+        empty = np.ones((NX, NY), bool)
+        empty[_cell(np.asarray(others, float))] = False
+        return ndimage.distance_transform_edt(empty) * RES
 
     def routes(self, start, others=()):
         """Distance to every reachable cell, and a function that returns a route."""
@@ -80,7 +86,8 @@ class GroundMap:
         si, sj = _cell(np.asarray(start, float))
         # The robot may stand somewhere tight (its dock), so let it get out.
         ii, jj = np.mgrid[0:NX, 0:NY]
-        free = free | ((np.hypot(ii - si, jj - sj) * RES < self.robot.radius + MARGIN_M + 2 * RES) & ~self.occupied)
+        free = free | ((np.hypot(ii - si, jj - sj) * RES < self.robot.radius + MARGIN_M + 2 * RES) & ~self.occupied
+                       & (self._gap(others) > 2 * self.robot.radius + MARGIN_M))
         index = np.arange(NX * NY).reshape(NX, NY)
         a, b, w = [], [], []
         for di, dj in ((1, 0), (0, 1), (1, 1), (1, -1)):

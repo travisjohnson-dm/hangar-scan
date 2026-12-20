@@ -32,17 +32,16 @@ def plate(y, n=200):
 def test_surface_prediction_knows_occlusion_and_facing():
     m, viewer = SurfaceMap(0.003), np.array([0.0, 0, 1])
     m.observe(plate(3), viewer, None)
-    front = len(m.key)
-    assert m.predict(viewer, 0.0003).mean() > 0.95
+    front = m.known  # guessed patches come after the known ones
+    assert m.predict(viewer, 0.0003)[:front].mean() > 0.95
     assert m.predict(np.array([0.0, 6, 1]), 0.0003).max() == 0  # from behind
     m.observe(plate(5) * [0.5, 1, 1], viewer, None)  # hidden behind the first plate
-    share = m.predict(viewer, 0.0003)
+    share = m.predict(viewer, 0.0003)[: m.known]
     assert share[:front].mean() > 0.95 and share[front:].mean() < 0.15
     m.observe(plate(3) + [0.04, 0.005, 0.03], viewer, None)  # same surface, sampled elsewhere
-    assert len(m.key) < 1.05 * len(share)
-    share = m.predict(viewer, 0.0003)
+    assert m.known < 1.05 * len(share)
     m.observe(plate(3), viewer, 0.0003)
-    assert m.missing[:front].mean() < 0.05 and m.missing[front:].min() == 1
+    assert m.missing[:front].mean() < 0.05 and m.missing[front : m.known].min() == 1
 
 
 def test_ground_robot_routes_round_obstacles_and_avoids_the_unseen():
@@ -58,6 +57,54 @@ def test_ground_robot_routes_round_obstacles_and_avoids_the_unseen():
     assert gap > robot.radius + 0.1
     g.seen[int(43 / RES) :, :] = False  # x > 3 never seen
     assert g.routes(np.array([-5.0, 0]))[1](np.array([5.0, 0])) is None
+
+
+def test_ground_robot_keeps_off_the_path_another_is_walking():
+    robot = next(r for r in load_robots("B") if r.kind == "ground")
+    g = GroundMap(np.empty((0, 3)), robot)
+    g.seen[:] = True
+    walking = np.column_stack([np.linspace(-6, 6, 30), np.zeros(30)])
+    start, goal = np.array([0.0, -5]), np.array([0.0, 5])
+    path = g.routes(start, walking)[1](goal)
+    fine = np.vstack([np.linspace(a, b, 200) for a, b in zip(path[:-1], path[1:])])
+    assert np.linalg.norm(fine[:, None] - walking[None], axis=2).min() > 2 * robot.radius + 0.3
+    assert g.routes(start, walking)[1](np.array([0.0, 0.5])) is None  # not into its way
+
+
+def closed_box(n):
+    """Points on a 3 x 2 x 1 m box, with the face each belongs to."""
+    rng, size = np.random.default_rng(0), np.array([3.0, 2, 1])
+    k, side = rng.integers(0, 3, n), rng.integers(0, 2, n)
+    p = rng.uniform(0, 1, (n, 3)) * size
+    p[np.arange(n), k] = side * size[k]
+    normal = np.zeros((n, 3))
+    normal[np.arange(n), k] = 2 * side - 1
+    return p + [0, 0, 2], normal
+
+
+def test_open_edges_send_the_planner_round_the_back():
+    points, normal = closed_box(200_000)
+    m = SurfaceMap(0.003)
+    look = lambda v: points[np.einsum("ij,ij->i", normal, v - points) / np.linalg.norm(v - points, axis=1) > 0.2]
+    front, back = np.array([6.0, -4, 5]), np.array([-3.0, 6, 0.5])  # between them they see all six faces
+    m.observe(look(front), front, 0.0003)
+    guesses = m.normal[m.guess]
+    assert len(guesses) > 150  # about 12 m of open edge in 5 cm cells
+    assert (m.predict(back, 0.0003) @ m.wanted) > 5 * (m.predict(front, 0.0003) @ m.wanted)
+    m.observe(look(back), back, 0.0003)
+    assert m.guess.sum() < 0.5 * len(guesses)  # closed, so only noise at corners is left
+
+
+def test_a_guess_is_dropped_when_nothing_is_there():
+    x, z = np.meshgrid(np.linspace(0, 3, 300), np.linspace(1, 3, 200))
+    sheet = np.column_stack([x.ravel(), np.zeros(x.size), z.ravel()])  # a sheet that just ends
+    m, v = SurfaceMap(0.003), np.array([1.5, -4, 2])
+    m.observe(sheet, v, 0.0003)
+    first = m.guess.sum()
+    assert first > 150
+    for at in ([8.0, -1, 2], [-5.0, -1, 2], [1.5, -1, 7], [1.5, -1, 0.1]):
+        m.observe(sheet[::50], np.array(at), 0.0003)
+    assert m.guess.sum() < 0.3 * first
 
 
 def test_crane_stays_above_what_it_sees_and_off_unseen_columns():

@@ -448,6 +448,19 @@ function look(name) {
   following = null;
   camera.position.copy(views[name][0]);
   controls.target.copy(views[name][1]);
+  if (name === 'Object') { // as close as still shows all of it between the panels
+    const way = views[name][0].clone().sub(middle).normalize(), room = innerWidth > 900 ? 0.6 : 0.9;
+    for (let d = size * 0.4; d < size * 4; d *= 1.06) {
+      camera.position.copy(middle).addScaledVector(way, d);
+      camera.lookAt(middle);
+      camera.updateMatrixWorld();
+      const fits = [0, 1, 2, 3, 4, 5, 6, 7].every((k) => {
+        tmp.set(k & 1 ? high.x : low.x, k & 2 ? high.y : low.y, k & 4 ? high.z : low.z).project(camera);
+        return Math.abs(tmp.x) < room && Math.abs(tmp.y) < 0.68 && tmp.z < 1;
+      });
+      if (fits) break;
+    }
+  }
   dirty = true;
 }
 function follow(r) {
@@ -577,6 +590,6 @@ async function watch(id) {
   }
 }
 
-window.viewer = { seek(t) { time = t; update(); }, follow: (id) => follow(run.robots.find((r) => r.id === id)), look, get run() { return run; }, camera, controls, setPlaying };
+window.viewer = { seek(t) { time = Math.min(Math.max(t, 0), run.data.duration); update(); }, follow: (id) => follow(run.robots.find((r) => r.id === id)), look, get run() { return run; }, camera, controls, setPlaying };
 await listRuns();
 await open(decodeURIComponent(location.hash.slice(1)));

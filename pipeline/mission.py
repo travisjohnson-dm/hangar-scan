@@ -30,6 +30,7 @@ KEEP_RANGE_M = 13.0
 KEEP_COS = np.cos(np.radians(72))
 OFF_HANGAR_M = 0.03  # for the object map
 OFF_HANGAR_FINAL_M = 0.008  # for the output
+NEAR_HANGAR_M = 0.15  # an edge this close to the floor is where the object stands on it
 LEG_M = 15.0  # furthest a ground robot goes on odometry alone
 MIN_GAIN = 0.0025  # stop when no station would add this share of the known surface
 LOW_BATTERY = 0.2
@@ -71,6 +72,7 @@ class RobotState:
     wait_until: float = 0.0
     unreachable: list = field(default_factory=list)  # goals that had no route on the current map
     failures: int = 0
+    path: np.ndarray | None = None  # where a ground robot is walking now
 
 
 def _wrap(a):
@@ -136,6 +138,12 @@ class Mission:
             return
         r = self.robots[m.robot_id]
         r.busy = ""
+        if r.path is not None:  # its way is free again for the others
+            r.path = None
+            for other in self.robots.values():
+                other.unreachable.clear()
+                if other.done_at == self.version:
+                    other.done_at = -1
         if m.status == "done":
             if m.command_type == "capture":
                 self._finish_scan(r, time)
@@ -273,7 +281,7 @@ class Mission:
             self._store(s, fix)
             self.last_scan_s = time
         mapped = world[off & (np.linalg.norm(points, axis=1) < (40 if s.mode == "search" else KEEP_RANGE_M))]
-        self.surface.observe(mapped, viewer, spacing, s.expected)
+        self.surface.observe(mapped, viewer, spacing, s.expected, lambda p: self.hangar.distance(p) > NEAR_HANGAR_M)
         s.expected = None
         coarse = world[thin(world, 0.08)]
         if self.ground:
@@ -338,7 +346,8 @@ class Mission:
 
     def progress(self) -> float:
         """Share of the surface found so far that is scanned to the wanted detail."""
-        return float(1 - self.surface.missing.mean()) if len(self.surface.key) else 0.0
+        known = ~self.surface.guess
+        return float(1 - self.surface.missing[known].mean()) if known.any() else 0.0
 
     # --- deciding what to do ----------------------------------------------
 
@@ -353,6 +362,8 @@ class Mission:
                 return Command(r.model.id, "charge", {"to": 1.0})
             if task[0] == "dock":
                 home = r.model.home
+                here = self._where(r)
+                r.path = np.array([[here["x"], here["y"]], [home["x"], home["y"]]])
                 return Command(r.model.id, "move_to", self._to_joints(r, (home["x"], home["y"])))
             if task[0] == "go":
                 command = self._go_crane(r, task[1]) if r.model.kind == "crane" else self._go_ground(r, task[1])
@@ -382,6 +393,8 @@ class Mission:
             stop = path[k] + (path[k + 1] - path[k]) * (LEG_M - before) / steps[k]
             path = np.vstack([path[: k + 1], stop])
             r.tasks.extendleft([("go", goal), ("scan", "search")])
+        if len(path) > 1:
+            r.path = path
         return Command(r.model.id, "follow_path", {"waypoints": [self._to_joints(r, p) for p in path[1:]]})
 
     def _other_ground(self, r: RobotState) -> list:
@@ -392,6 +405,9 @@ class Mission:
                 spots.append(np.array([at["x"], at["y"]]))
                 if o.target is not None:
                     spots.append(o.target[0][:2])
+                if o.path is not None:  # the whole way it is walking
+                    for a, b in zip(o.path[:-1], o.path[1:]):
+                        spots.extend(np.linspace(a, b, int(np.linalg.norm(b - a) / 0.5) + 2))
         return spots
 
     def _go_crane(self, r: RobotState, goal) -> Command | None:
@@ -504,7 +520,7 @@ class Mission:
         for o in self.robots.values():  # assume others finish what they are doing
             if o is not r and o.target is not None:
                 wanted *= 1 - self.surface.predict(o.target[0], o.model.modes[o.target[1]].spacing_rad)
-        least = MIN_GAIN * len(self.surface.key)
+        least = MIN_GAIN * self.surface.known / self.surface.trust
         options = []
         for name, mode in r.model.modes.items():
             if name != "search":
@@ -550,7 +566,7 @@ class Mission:
 
     def _reveal(self, used: list[Station], placed: list) -> list[tuple[int, np.ndarray]]:
         """About a million measured points, each given to the first station that saw its spot."""
-        area = len(self.surface.key) * (self.surface.cell or 0.0) ** 2
+        area = self.surface.known * (self.surface.cell or 0.0) ** 2
         size = float(np.clip(np.sqrt(area / 1e6), 0.002, 0.05))
         out, known = [], np.empty(0, np.int64)
         for s, p in zip(used, placed):
