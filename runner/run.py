@@ -17,6 +17,7 @@ from pathlib import Path
 import numpy as np
 
 from pipeline.mission import Mission
+from runner import playback
 from runner.session import Session
 from sim.platforms import load_fleet, sensor_count
 from sim.scene import ROOT, Scene
@@ -107,6 +108,7 @@ def run(args) -> Path:
         report["score"] = dataclasses.asdict(score(args.object_stl, out / "output.ply", detail_m=0.003 * args.draft))
     report["wall_s"] = {"mission": round(flown - began), "stitching": round(merged - flown), "scoring": round(time.time() - merged)}
     (out / "report.json").write_text(json.dumps(report, indent=2, default=float))
+    playback.export(out, Path(args.object_stl))
     log.info(json.dumps(report, indent=2, default=float))
     return out
 

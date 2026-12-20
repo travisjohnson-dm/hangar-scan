@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hangar Scan</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports": {"three": "./vendor/three.module.min.js", "three/addons/": "./vendor/"}}</script>
+</head>
+<body>
+<canvas id="view" aria-label="3D playback of the scan"></canvas>
+
+<header>
+  <h1>Hangar Scan</h1>
+  <label class="field">Run <select id="runs"></select></label>
+  <button id="upload" class="primary" hidden>Scan a new object</button>
+  <a id="cloud" class="button" hidden download>Download PLY</a>
+</header>
+
+<aside id="left">
+  <section><h2>Robots</h2><div id="robots"></div></section>
+  <section><h2>Events</h2><ol id="events"></ol></section>
+</aside>
+
+<aside id="right">
+  <section><h2>Result</h2><dl id="result"></dl><p id="note"></p></section>
+  <section><h2>Show</h2><div id="layers"></div></section>
+  <section><h2>Camera</h2><div id="cameras" class="row"></div></section>
+</aside>
+
+<footer>
+  <button id="play" aria-label="Play">Play</button>
+  <label class="field">Speed
+    <select id="speed"><option value="1">1x</option><option value="10">10x</option><option value="30" selected>30x</option><option value="60">60x</option><option value="120">120x</option><option value="300">300x</option></select>
+  </label>
+  <output id="clock">0:00</output>
+  <div id="track"><canvas id="timeline"></canvas><input id="seek" type="range" min="0" max="1" step="any" value="0" aria-label="Time"></div>
+  <output id="share"></output>
+</footer>
+
+<div id="alert" role="status" hidden></div>
+<div id="loading" role="status">Loading</div>
+
+<dialog id="dialog">
+  <form method="dialog">
+    <h2>Scan a new object</h2>
+    <p>Choose an STL in metres, placed where it stands in the hangar. The robots get no other information about it.</p>
+    <label id="drop"><input id="file" type="file" accept=".stl"><span id="filename">Drop an STL here or choose a file</span></label>
+    <label class="field">Fleet
+      <select id="fleet"><option value="A">A: 1 Spot, 1 crane scanner, 1 tracker</option><option value="B">B: 3 Spots, 1 crane scanner, 1 tracker</option><option value="C">C: 5 Spots, 1 crane scanner, 1 tracker</option></select>
+    </label>
+    <p id="problem" role="alert"></p>
+    <div class="row end"><button value="cancel">Cancel</button><button id="start" class="primary" value="start" disabled>Start scan</button></div>
+  </form>
+</dialog>
+<div id="job" hidden><strong id="jobname"></strong><span id="jobtext"></span><progress id="jobbar" max="100"></progress></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>

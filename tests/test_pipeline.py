@@ -184,3 +184,14 @@ def test_small_mission_end_to_end(raised_box, tmp_path, monkeypatch):
     assert report["score"]["coverage_3mm"] > 0.95  # at the draft's 30 mm
     assert report["score"]["rms_m"] < 0.002
     assert report["offset_at_10m_mm_after_refinement"]["median"] < 1.0
+
+    # The viewer's files describe the same run.
+    play = tmp_path / "run" / "playback"
+    scene = json.loads((play / "scene.json").read_text())
+    count = scene["points"]["count"]
+    assert count > 1000 and (play / "points.bin").stat().st_size == 9 * count
+    assert sum(s["count"] for s in scene["scans"]) == count
+    assert sum(s["ok"] for s in scene["scans"]) == report["stations"] + report["search_scans"]
+    raw = np.fromfile(play / "points.bin", "<u2", 3 * count).reshape(-1, 3) / 65535
+    shown = raw * scene["points"]["size"] + scene["points"]["low"]
+    assert np.all(shown > np.array([3, -6, 2.2]) - 0.01) and np.all(shown < np.array([7, -2, 4.2]) + 0.01)

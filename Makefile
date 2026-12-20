@@ -1,4 +1,4 @@
-.PHONY: setup test score demo run
+.PHONY: setup test score demo run serve sweep
 
 setup:
 	uv sync
@@ -18,3 +18,11 @@ demo:
 FLEET ?= A
 run:
 	uv run python -m runner.run "$(STL)" --fleet $(FLEET) $(ARGS)
+
+# Web app on http://localhost:8000: upload an STL, play runs back, download the PLY
+serve:
+	uv run python -m runner.serve
+
+# Fleets A, B and C on an aircraft, a beam and a small part
+sweep:
+	uv run python -m runner.sweep "$(STL)"
