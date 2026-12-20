@@ -52,7 +52,7 @@ pipeline/                    # ROBOT SIDE: search, occupancy map, planner, local
 interface/                   # message types that cross the wall, plain data only
 runner/                      # the only module that imports both sides; passes sensor packets and commands across
 viewer/                      # web front end (three.js): upload, progress, playback with fast-forward, FOV, paths, collisions
-deploy/                      # Modal job, R2 upload, Vercel config
+deploy/                      # Modal app (viewer, upload API, scan jobs) and R2 storage
 tests/test_wall.py           # fails if anything in pipeline/ imports sim/, trimesh-loads an STL, or reads truth poses
 docs/                        # BOM PDF source, system write-up, sensor config notes
 ```
@@ -67,7 +67,7 @@ docs/                        # BOM PDF source, system write-up, sensor config no
 
 - Python 3.11. Raycasting with Open3D `RaycastingScene` (Embree) or trimesh plus embreex. Numpy, Open3D for ICP and normals. Write PLY with a streaming binary writer.
 - Viewer: three.js static site, plays back `log.jsonl` plus decimated point chunks.
-- Live link: static front end on Vercel. Upload goes to a Modal function (GPU optional) that runs the full sim, writes the PLY and a report to Cloudflare R2, and returns signed download links. Must stay up for 120 hours after submission. Background mode (report by download link) is fine.
+- Live link: everything is served from Modal, no Vercel (decided by TJ 2026-12-20). One Modal app serves the viewer and the upload API. Each upload starts a Modal function that runs the full sim, writes the PLY and a report to Cloudflare R2, and returns signed download links. Must stay up for 120 hours after submission. Background mode (report by download link) is fine.
 - Local: `make run STL=path/to/object.stl` runs the full sim and writes `runs/<id>/output.ply`, with no Modal or R2 dependency.
 
 ## Hardware
@@ -180,7 +180,7 @@ Measured on the 57 stations of the full 787 run, 2026-12-19:
 | Sourced specs | 61.4 | 96.7% | 99.3% | 0.42 | 0 |
 | Same, with the sparse-scan planner fix (current code) | 61.3 | 95.8% | 99.1% | 0.42 | 0 |
 | Crane head moving 5 times as much as assumed | 63.3 | 92.2% | 99.2% | 1.55 | 0 |
-| Every flat part of the hangar 5 mm (1 sigma) off its model, before the planner fix | 65.3 | 73.9% | 99.1% | 2.64 | 0 |
+| Every flat part of the hangar 5 mm (1 sigma) off its model, with the stray-wall fix but before the planner fix | 65.3 | 73.9% | 99.1% | 2.64 | 0 |
 
 - Run the stress tests with `--crane-sway N` and `--hangar-off MM`. The robots aren't told.
 - The planner fix: sparse scans gave made-up surface directions, and the crane kept going back for surface that wasn't there. Two 4 m boxes scan 23-33% faster with it (draft 12), the small part 15% and the beam 5% faster (draft 6). At full resolution the 787 gained nothing and lost 0.8 points of coverage in one run each. Worth a look when tuning.
@@ -205,7 +205,7 @@ Measured on the 57 stations of the full 787 run, 2026-12-19:
 4. Viewer playback with real models, FOV, paths, collisions.
 5. Fill in the real hardware from the BOM. Tune.
 5b. Run the configuration sweep (see Hardware), pick the winner on coverage, time and cost, and show TJ the comparison before locking the BOM.
-6. Deploy (Vercel + Modal + R2). Local `make run` instructions in the README.
+6. Deploy (Modal + R2). Local `make run` instructions in the README.
 7. Docs: sensor config with datasheet links, BOM PDF with Notes justifications, write-up (architecture, scan strategy, pose estimation, registration and merging). Optional demo video.
 
 ## Review checkpoints (stop and ask TJ)
