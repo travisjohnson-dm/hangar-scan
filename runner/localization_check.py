@@ -19,7 +19,7 @@ from pipeline.hangar_map import HangarMap
 from pipeline.localize import locate, thin
 from pipeline.tracker_check import compare
 from sim.platforms import load_fleet, transform
-from sim.scene import Scene
+from sim.scene import Scene, distance_scene
 from sim.sensors import load_specs
 from sim.world import World
 
@@ -43,13 +43,7 @@ class Stations:
         self.scene = Scene(stl)
         self.world = World(self.scene, load_fleet("A"), load_specs(), seed=seed)
         self.rng = np.random.default_rng(seed)
-        self.object_surface, self.hangar_surface = (self._rays(m) for m in (self.scene.object_mesh, self.scene.hangar_mesh))
-
-    @staticmethod
-    def _rays(mesh):
-        rays = o3d.t.geometry.RaycastingScene()
-        rays.add_triangles(o3d.t.geometry.TriangleMesh.from_legacy(mesh))
-        return rays
+        self.object_surface, self.hangar_surface = (distance_scene(m) for m in (self.scene.object_mesh, self.scene.hangar_mesh))
 
     def object_distance(self, points):
         return self.object_surface.compute_distance(o3d.core.Tensor(points.astype(np.float32))).numpy()

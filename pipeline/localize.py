@@ -41,6 +41,7 @@ class Fix:
     range_offset_m: float  # measured minus actual range
     residual_m: float  # median distance of matched points to the map
     matched: float  # fraction of points that fit the map
+    map_error_m: float  # how far whole areas of the hangar sit off the model
     covariance: np.ndarray  # (6, 6) rotation (rad) then position (m), random error only
     weak_direction: np.ndarray  # world direction in which position is held least firmly
     weak_share: float  # fraction of the matched points' weight that holds it, 0..1/3
@@ -80,10 +81,21 @@ def locate(hangar: HangarMap, points: np.ndarray, guess: np.ndarray, model: Rang
         start = guess.copy()
         start[:3, :3] = Rotation.from_euler("z", yaw, degrees=True).as_matrix() @ start[:3, :3]
         start[:3, 3] += (dx, dy, dz)
-        fix = _register(hangar, points, start, model)
+        fix = _register(hangar, points[::4], start, model)  # a quick look is enough to tell
         if fix.matched > best.matched:
-            best = fix
+            best = _register(hangar, points, fix.sensor_in_world, model)
     return best
+
+
+def _map_error(at: np.ndarray, residual: np.ndarray, block_m: float = 4.0) -> float:
+    """Noise averages out over a 4 m block of hangar surface. What remains is the
+    surface not being where the model says."""
+    cell = np.floor(at / block_m).astype(np.int64) + 100
+    _, group = np.unique(cell[:, 0] * 1000000 + cell[:, 1] * 1000 + cell[:, 2], return_inverse=True)
+    count = np.bincount(group)
+    mean = np.bincount(group, residual) / count
+    mean = mean[count >= 30]
+    return float(1.48 * np.median(np.abs(mean))) if len(mean) else np.inf
 
 
 def _register(hangar: HangarMap, points: np.ndarray, guess: np.ndarray, model: RangeModel) -> Fix:
@@ -127,11 +139,11 @@ def _register(hangar: HangarMap, points: np.ndarray, guess: np.ndarray, model: R
             if np.linalg.norm(step[:3]) < 1e-7 and np.linalg.norm(step[3:6]) < 1e-6:
                 break
 
-    _, _, residual, keep = match(GATES_M[-1])
+    lever, _, residual, keep = match(GATES_M[-1])
     pose = np.eye(4)
     pose[:3, :3], pose[:3, 3] = rotation, position
     if len(residual) < 100:
-        return Fix(pose, offset, np.inf, float(np.mean(keep)),
+        return Fix(pose, offset, np.inf, float(np.mean(keep)), np.inf,
                    np.full((6, 6), np.inf), np.zeros(3), 0.0)
     # Inverting the whole system first accounts for rotation and range offset being
     # able to imitate a shift.
@@ -139,5 +151,5 @@ def _register(hangar: HangarMap, points: np.ndarray, guess: np.ndarray, model: R
     variance, direction = np.linalg.eigh(covariance[3:, 3:])
     return Fix(
         pose, float(offset), float(np.median(np.abs(residual))), float(np.mean(keep)),
-        covariance, direction[:, -1], float(1 / (variance[-1] * weight.sum())),
+        _map_error(lever + position, residual), covariance, direction[:, -1], float(1 / (variance[-1] * weight.sum())),
     )

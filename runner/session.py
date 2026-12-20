@@ -36,6 +36,7 @@ class Session:
         self._last_state: dict = {}
         self._next_state = 0.0
         self.collisions = 0
+        self.scan_truth: list[np.ndarray] = []  # truth side: pose of each scan in start order, for the report only
         self._log_state()
 
     @property
@@ -56,6 +57,8 @@ class Session:
             event = dict(event)
             kind = event.pop("type")
             self.collisions += kind == "collision"
+            if kind == "scan":
+                self.scan_truth.append(np.array(event["pose"]))
             self._write("truth", kind, event.pop("time"), **event)
         for message in messages:
             if type(message) not in TO_PIPELINE:

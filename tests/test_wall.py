@@ -24,7 +24,7 @@ ROOT = Path(__file__).resolve().parent.parent
 # Allowlist, so a new dependency has to be added here on purpose.
 PIPELINE_IMPORTS = set(
     "pipeline interface numpy scipy open3d yaml "
-    "abc collections contextlib dataclasses enum functools hashlib heapq itertools json "
+    "abc collections concurrent contextlib dataclasses enum functools hashlib heapq itertools json "
     "logging math os pathlib queue time typing warnings".split()
 )
 MESH_NAMES = re.compile(

@@ -76,11 +76,12 @@ class Robot:
             self.stance = transform(self.rng.normal(0, 1, 3) * p.jitter_m,
                                     self.rng.normal(0, 1, 3) * p.jitter_deg)
 
-    def mounted(self, mount, q: np.ndarray, t: float) -> np.ndarray:
-        """True world pose of a sensor or target, including stance and sway."""
+    def mounted(self, mount, q: np.ndarray, t: float | None) -> np.ndarray:
+        """True world pose of a sensor or target, including stance and, unless t is
+        None, sway."""
         p = self.platform
         link = p.forward(q)[mount.link] @ self.stance
-        if p.sway_m or p.sway_deg:
+        if t is not None and (p.sway_m or p.sway_deg):
             wave = np.sqrt(2) * np.sin(2 * np.pi * t / p.sway_period_s + self.sway_phase)
             link[:2, 3] += wave[:2] * p.sway_m
             link = link @ transform(rpy_deg=wave[2:] * p.sway_deg)
@@ -344,6 +345,9 @@ class World:
                     done = 1.0 if done >= 1 - 1e-9 else float(done)
                     middle = task.scan_start + (task.scanned + done) / 2 * (task.end - task.scan_start)
                     pose = r.mounted(self._mounts[task.sensor], r.true, middle)
+                    if task.scanned == 0:
+                        events.append({"type": "scan", "time": t1, "robot": r.platform.id, "mode": task.mode,
+                                       "pose": r.mounted(self._mounts[task.sensor], r.true, None).tolist()})
                     messages.append(self._sensors[task.sensor].scan_slab(
                         task.mode, task.scanned, done, pose, t1, task.bias))
                     task.scanned = done

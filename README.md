@@ -21,5 +21,14 @@ drift and collision capsules. `sim/world.py` moves them on one clock, and
 
 Fleets A to C in `config/platforms.yaml` set how many Spots, cranes and trackers run.
 
-Status: milestone 2. Hardware values still to be confirmed are marked PLACEHOLDER. The end-to-end run (`make run`)
-arrives with milestone 3.
+Full autonomous run, from STL to `output.ply`, `report.json` and logs in `runs/<time>/`:
+
+    make run STL=path/to/object.stl
+    make run STL=path/to/object.stl ARGS="--draft 6"    # coarse check of the whole mission
+    uv run python -m runner.preview runs/<id>/output.ply
+
+How it works (`pipeline/mission.py`): search scans find the object, each scan is located
+by matching it to the hangar model, stations are chosen by how much unscanned surface they
+add per second, then overlapping scans are refined on the object and merged on disk.
+
+Status: milestone 3. Hardware values still to be confirmed are marked PLACEHOLDER.

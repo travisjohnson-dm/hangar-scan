@@ -5,6 +5,8 @@ from pathlib import Path
 import numpy as np
 import open3d as o3d
 
+from interface.geometry import split_long_triangles
+
 ROOT = Path(__file__).resolve().parent.parent
 HANGAR_STL = ROOT / "assets" / "hangar.stl"
 
@@ -17,6 +19,17 @@ def load_mesh(path: str | Path) -> o3d.geometry.TriangleMesh:
     if len(mesh.triangles) == 0:
         raise ValueError(f"no triangles in {path}")
     return mesh
+
+
+def distance_scene(mesh: o3d.geometry.TriangleMesh) -> o3d.t.geometry.RaycastingScene:
+    """For nearest-distance queries, which need long triangles split to be accurate."""
+    corners = split_long_triangles(np.asarray(mesh.vertices)[np.asarray(mesh.triangles)])
+    rays = o3d.t.geometry.RaycastingScene()
+    rays.add_triangles(
+        o3d.core.Tensor(corners.reshape(-1, 3).astype(np.float32)),
+        o3d.core.Tensor(np.arange(3 * len(corners), dtype=np.uint32).reshape(-1, 3)),
+    )
+    return rays
 
 
 class Scene:

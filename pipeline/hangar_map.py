@@ -13,6 +13,8 @@ from pathlib import Path
 import numpy as np
 import open3d as o3d
 
+from interface.geometry import split_long_triangles
+
 _PATH = Path(__file__).resolve().parent.parent / "assets" / "hangar.stl"
 _SHA256 = "cb89b50e0e96f290c0e971c1e5ae00c18b4b4fd3ed5c4d58014fffac062ab006"
 
@@ -51,8 +53,23 @@ class HangarMap:
                 found[:12], _SHA256[:12],
             )
         mesh = _inside_only(_solid_side_in(o3d.io.read_triangle_mesh(str(_PATH))))
+        self._mesh = mesh
         self._scene = o3d.t.geometry.RaycastingScene()
-        self._scene.add_triangles(o3d.t.geometry.TriangleMesh.from_legacy(mesh))
+        corners = split_long_triangles(np.asarray(mesh.vertices)[np.asarray(mesh.triangles)])
+        self._scene.add_triangles(
+            o3d.core.Tensor(corners.reshape(-1, 3).astype(np.float32)),
+            o3d.core.Tensor(np.arange(3 * len(corners), dtype=np.uint32).reshape(-1, 3)),
+        )
+
+    def distance(self, points: np.ndarray) -> np.ndarray:
+        """Distance from each point to the nearest hangar surface."""
+        return self._scene.compute_distance(o3d.core.Tensor(np.asarray(points, np.float32))).numpy()
+
+    def samples(self, spacing: float) -> np.ndarray:
+        """Points spread over the hangar's inside surfaces, about `spacing` apart."""
+        count = int(2 * self._mesh.get_surface_area() / spacing**2)
+        o3d.utility.random.seed(0)
+        return np.asarray(self._mesh.sample_points_uniformly(count).points)
 
     def closest(self, points: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         """Nearest hangar surface point and unit surface normal for each point."""

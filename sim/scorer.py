@@ -17,7 +17,7 @@ import numpy as np
 import open3d as o3d
 from scipy.spatial import cKDTree
 
-from sim.scene import load_mesh
+from sim.scene import distance_scene, load_mesh
 
 DISCARD_M = 0.100
 THRESHOLDS_M = (0.003, 0.100)
@@ -83,11 +83,11 @@ def sample_surface(mesh, count: int, rng: np.random.Generator) -> np.ndarray:
     return a[face] + u[:, None] * ab[face] + v[:, None] * ac[face]
 
 
-def score(object_stl, cloud_ply, samples: int = 2_000_000, seed: int = 0) -> Score:
+def score(object_stl, cloud_ply, samples: int = 2_000_000, seed: int = 0, detail_m: float = THRESHOLDS_M[0]) -> Score:
+    """detail_m replaces the 3 mm threshold when checking a coarse draft run."""
     mesh = load_mesh(object_stl)
     surface = sample_surface(mesh, samples, np.random.default_rng(seed))
-    rays = o3d.t.geometry.RaycastingScene()
-    rays.add_triangles(o3d.t.geometry.TriangleMesh.from_legacy(mesh))
+    rays = distance_scene(mesh)
 
     nearest = np.full(samples, np.inf)
     errors, total = [], 0
@@ -104,7 +104,7 @@ def score(object_stl, cloud_ply, samples: int = 2_000_000, seed: int = 0) -> Sco
 
     kept = np.concatenate(errors) if errors else np.empty(0, np.float32)
     return Score(
-        coverage_3mm=float(np.mean(nearest <= THRESHOLDS_M[0])),
+        coverage_3mm=float(np.mean(nearest <= detail_m)),
         coverage_100mm=float(np.mean(nearest <= THRESHOLDS_M[1])),
         rms_m=float(np.sqrt(np.mean(kept.astype(np.float64) ** 2))) if len(kept) else float("nan"),
         median_error_m=float(np.median(kept)) if len(kept) else float("nan"),

@@ -14,7 +14,7 @@ import open3d as o3d
 from scipy.spatial.distance import cdist
 
 from sim.platforms import Platform
-from sim.scene import Scene
+from sim.scene import Scene, distance_scene
 
 MIN_ADVANCE_M = 0.002  # robots stop within about this distance of what they hit
 MARGIN_M = 0.0005  # re-measure this early, so rounding never looks like contact
@@ -49,9 +49,7 @@ class CollisionChecker:
     def __post_init__(self):
         self._static = {}
         for name, mesh in (("object", self.scene.object_mesh), ("hangar", self.scene.hangar_mesh)):
-            rays = o3d.t.geometry.RaycastingScene()
-            rays.add_triangles(o3d.t.geometry.TriangleMesh.from_legacy(mesh))
-            self._static[name] = rays
+            self._static[name] = distance_scene(mesh)
         for i, p in enumerate(self.platforms):
             if len(p.sphere_radius):
                 self._pairs.append(_Pair(i, None, "object"))
