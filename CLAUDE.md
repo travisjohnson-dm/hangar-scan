@@ -110,7 +110,7 @@ For each run, record: coverage at 3 mm and at 100 mm, RMS error, simulated time 
 
 ### Specs from the report to start from
 
-- Leica RTC500/RTC700: 2M pts/s, 3D point 1.3 mm at 10 m and 3.7 mm at 50 m (1 sigma), range 1.0 mm + 10 ppm, noise 0.2 mm at 10 m, angular 10", 121 x 240 x 254 mm, 5.5 kg, works upright or inverted. Reseller packages about USD 62k / 81k.
+- Leica RTC500/RTC700: 2M pts/s, 3D point 1.5 mm at 10 m and 3.8 mm at 50 m (1 sigma), range 1.2 mm + 10 ppm ([datasheet 06/2026](https://atgusa.com/wp-content/uploads/2026/07/Leica-RTC-specs.pdf); Leica's web page says 1.3, 3.7 and 1.0, and the config uses the larger figures), noise 0.2 mm at 10 m, angular 10", 121 x 240 x 254 mm, 5.5 kg, works upright or inverted. Reseller packages about USD 62k / 81k.
 - Trimble X12: 2.187M pts/s, 2.2 mm at 20 m, 6.7 kg, "High" scan 3:07. Z+F 5016A: 2.187M pts/s, noise 0.2-0.3 mm at 10 m, 6.5 kg. Both quote required.
 - Scan time per station: about 1:40 at 6 mm @ 10 m; about 3-4 min at 3 mm @ 10 m (report's estimate).
 - Leica AT960-LR: 1,000 Hz, +/-15 um + 6 um/m, T-Mac rotation +/-0.01 deg typical, 14.2 kg, reseller USD 74,900. AT500: 100 Hz, same accuracy, reseller USD 41,500.
@@ -173,9 +173,24 @@ Measured on the 57 stations of the full 787 run, 2026-12-19:
 - Refinement now also leaves poses alone when stations already agree within 0.6 mm. On one beam run it had moved a good station 1.8 mm off.
 - **Decided by TJ 2026-12-19: fleet A is final** (1 Spot, 1 crane scanner, 1 tracker). No second overhead scanner, and the simulated crane bridge stays fixed.
 
+### Final configuration and stress tests, 2026-12-19 (fleet A, 787, full resolution, `runs/final/`)
+
+| Run | Scan time (min) | Coverage 3 mm | Coverage 100 mm | RMS (mm) | Collisions |
+|---|---|---|---|---|---|
+| Sourced specs | 61.4 | 96.7% | 99.3% | 0.42 | 0 |
+| Same, with the sparse-scan planner fix (current code) | 61.3 | 95.8% | 99.1% | 0.42 | 0 |
+| Crane head moving 5 times as much as assumed | 63.3 | 92.2% | 99.2% | 1.55 | 0 |
+| Every flat part of the hangar 5 mm (1 sigma) off its model, before the planner fix | 65.3 | 73.9% | 99.1% | 2.64 | 0 |
+
+- Run the stress tests with `--crane-sway N` and `--hangar-off MM`. The robots aren't told.
+- The planner fix: sparse scans gave made-up surface directions, and the crane kept going back for surface that wasn't there. Two 4 m boxes scan 23-33% faster with it (draft 12), the small part 15% and the beam 5% faster (draft 6). At full resolution the 787 gained nothing and lost 0.8 points of coverage in one run each. Worth a look when tuning.
+- With a hangar off its model the scans share its error. Refinement cut the disagreement between stations from 0.9 to 0.35 mm but was rejected, because 2 stations moved further than allowed.
+- Wall points more than 8 mm off the model used to end up in the cloud. They now count only next to a mapped part of the object.
+
 ### Open hardware checks
 
 - Spot plus an RTC is roughly 0.77-0.95 m tall before any mount (0.52-0.70 m plus 0.25 m), so it may not fit under the 0.9 m engines.
+- Spot with its scanner stands 0.93 m tall and needs about 1.05 m of clearance, so a flat underside lower than that can't be scanned. A 4 x 4 m box 1.0 m up lost its whole underside; at 1.2 m it was covered.
 - Spot's payload limit covers a 5.5 kg RTC500. A vendor-supported mount for it isn't confirmed.
 - **Tracker reach.** The [AT960 brochure](https://www.fullbright.com.tw/Catalog_file/HM/Leica/Leica_AT960_FB.pdf) gives T-Mac volume as a DIAMETER: 40 m for the LR, 60 m for the XR (so 20 m and 30 m radius). Plain reflectors reach 160 m diameter. From the walkway a T-Mac is out of range at most stations, which is why the tracker is only a check, with plain reflectors.
 - A hoisted TLS has to hold still for a whole scan of minutes. The sway-damped head needs a real product and a residual-motion figure.

@@ -1,7 +1,7 @@
 # Hosted web app
 
 One [Modal](https://modal.com) app serves the viewer and the upload API, and starts a
-16-core machine for each scan. Results go to a private
+8-core machine for each scan. Results go to a private
 [Cloudflare R2](https://developers.cloudflare.com/r2/) bucket, and downloads use signed links
 that last 6 hours (a new one is made on every click). Scans keep going if the browser is closed,
 and each one can be reopened from its address.
