@@ -1,13 +1,12 @@
-"""TRUTH SIDE. A 6DoF laser tracker that measures one target at a time.
+"""TRUTH SIDE. A laser tracker that measures one reflector's position at a time.
 
 It needs a clear line of sight past the object, the hangar and the other robots.
-The target's acceptance angle is not modelled, because no figure is confirmed.
+The reflector's acceptance angle is not modelled, because no figure is confirmed.
 """
 
 from dataclasses import dataclass
 
 import numpy as np
-from scipy.spatial.transform import Rotation
 
 from sim.scene import Scene
 
@@ -21,7 +20,6 @@ class TrackerSpec:
     elevation_deg: tuple[float, float]
     position_floor_m: float  # 1 sigma per axis
     position_per_m: float
-    rotation_deg: float  # 1 sigma per axis
     acquire_s: float
     measure_s: float
 
@@ -49,10 +47,7 @@ def line_of_sight(spec: TrackerSpec, scene: Scene, tracker: np.ndarray, target: 
 
 
 def measure(spec: TrackerSpec, tracker: np.ndarray, target: np.ndarray, rng: np.random.Generator):
-    """Noisy 4x4 target-in-tracker transform."""
-    result = np.linalg.inv(tracker) @ target
-    sigma = spec.position_floor_m + spec.position_per_m * np.linalg.norm(result[:3, 3])
-    result[:3, 3] += rng.normal(0, sigma, 3)
-    wobble = Rotation.from_rotvec(np.radians(rng.normal(0, spec.rotation_deg, 3)))
-    result[:3, :3] = result[:3, :3] @ wobble.as_matrix()
-    return result
+    """Noisy reflector position in the tracker frame, (3,)."""
+    position = (np.linalg.inv(tracker) @ target[:, 3])[:3]
+    sigma = spec.position_floor_m + spec.position_per_m * np.linalg.norm(position)
+    return position + rng.normal(0, sigma, 3)

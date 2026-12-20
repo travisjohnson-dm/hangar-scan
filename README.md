@@ -19,7 +19,7 @@ drift and collision capsules. `sim/world.py` moves them on one clock, and
 
     make demo STL=assets/samples/b787_10.stl
 
-Fleets A to D in `config/platforms.yaml` set how many Spots, cranes and trackers run.
+Fleets A to C in `config/platforms.yaml` set how many Spots, cranes and trackers run.
 
 Status: milestone 2. Hardware values still to be confirmed are marked PLACEHOLDER. The end-to-end run (`make run`)
 arrives with milestone 3.

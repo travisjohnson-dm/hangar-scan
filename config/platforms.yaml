@@ -7,8 +7,7 @@
 fleets:
   A: {spot: 1, crane: 1, tracker: 1}
   B: {spot: 3, crane: 1, tracker: 1}
-  C: {spot: 3, crane: 1, tracker: 2}
-  D: {spot: 5, crane: 1, tracker: 2}
+  C: {spot: 5, crane: 1, tracker: 1}
 
 types:
   spot:
@@ -42,8 +41,10 @@ types:
       - {link: yaw, start: [0, 0, 0.79], radius: 0.14}
     sensors:
       - {id: tls, spec: rtc500, link: yaw, xyz: [0, 0, 0.80]}
-    targets:                       # PLACEHOLDER mount position
-      - {id: tmac, link: yaw, xyz: [-0.30, 0, 0.75]}
+    targets:                       # tracker reflectors, PLACEHOLDER mount positions
+      - {id: refl_1, link: yaw, xyz: [0.45, 0, 0.66]}
+      - {id: refl_2, link: yaw, xyz: [-0.45, 0.2, 0.66]}
+      - {id: refl_3, link: yaw, xyz: [-0.45, -0.2, 0.66]}
 
   crane:
     kind: crane_hoist
@@ -67,13 +68,15 @@ types:
       - {link: z, start: [0, 0, -0.45], radius: 0.14}
     sensors:                       # inverted, so the blind cone points up
       - {id: tls, spec: rtc500, link: z, xyz: [0, 0, -0.45], rpy_deg: [180, 0, 0]}
-    targets:                       # PLACEHOLDER mount position
-      - {id: tmac, link: z, xyz: [0.45, 0, -0.30]}
+    targets:                       # tracker reflectors, PLACEHOLDER mount positions
+      - {id: refl_1, link: z, xyz: [0.45, 0, -0.30]}
+      - {id: refl_2, link: z, xyz: [-0.30, 0.40, -0.30]}
+      - {id: refl_3, link: z, xyz: [-0.30, -0.40, -0.30]}
 
   tracker:
     kind: fixed_mount
     product: Leica AT960-LR on the perimeter walkway
-    # Walkway deck at z = 6.0 m along both long walls; 1.2 m stand is a PLACEHOLDER.
-    bases: [{xyz: [0, -34.8, 7.2]}, {xyz: [0, 34.8, 7.2]}]
+    # Independent pose check only. Walkway deck at z = 6.0 m along both long walls; 1.2 m stand is a PLACEHOLDER.
+    bases: [{xyz: [0, -34.8, 7.2]}]
     sensors:
       - {id: head, spec: at960, link: base}

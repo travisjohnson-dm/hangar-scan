@@ -25,10 +25,10 @@ def main() -> None:
         [Command("spot_1", "move_to", {"x": 6.0, "y": -24.0}),
          Command("crane_1", "move_to", {"x": 10.0, "y": -22.0})],
         [Command("spot_1", "capture", {"sensor": "spot_1_tls", "mode": "search"}),
-         Command("tracker_1", "track", {**track, "target": "spot_1_tmac"}),
+         Command("tracker_1", "track", {**track, "target": "spot_1_refl_1"}),
          Command("crane_1", "move_to", {"z": -6.0})],
         [Command("crane_1", "capture", {"sensor": "crane_1_tls", "mode": "search"})],
-        [Command("tracker_1", "track", {**track, "target": "crane_1_tmac"})],
+        [Command("tracker_1", "track", {**track, "target": "crane_1_refl_1"})],
         [Command("spot_1", "move_to", {"y": -40.0}), Command("crane_1", "move_to", {"x": 50.0})],
         [Command("spot_1", "move_to", {"x": 0.0, "y": -32.0})],
     ]

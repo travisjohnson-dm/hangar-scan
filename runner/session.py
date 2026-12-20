@@ -104,7 +104,7 @@ class Session:
                         odometry_delta=m.odometry_delta, battery=m.battery)
         elif isinstance(m, TrackerMeasurement):
             self._write("sim", "tracker", m.timestamp, sensor=m.sensor_id, target=m.target_id,
-                        target_in_sensor=m.target_in_sensor)
+                        position=m.position)
         else:
             self._write("sim", "result", m.timestamp, robot=m.robot_id, command=m.command_type,
                         status=m.status, reason=m.reason)

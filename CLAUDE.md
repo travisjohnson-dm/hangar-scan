@@ -76,7 +76,7 @@ Plan v1, merged from `hardware-plan.md` on 2026-12-19. Source for specs, prices 
 
 ### Concept
 
-Survey-grade terrestrial laser scanners (TLS) give the accuracy. A laser tracker gives the pose. Robots make it autonomous. Run several scanners in parallel to keep the scan time down.
+Survey-grade terrestrial laser scanners (TLS) give the accuracy. Matching each scan to the hangar model gives the pose, and a laser tracker checks it. Robots make it autonomous. Run several scanners in parallel to keep the scan time down.
 
 ### Building blocks
 
@@ -85,8 +85,9 @@ Survey-grade terrestrial laser scanners (TLS) give the accuracy. A laser tracker
 | Survey scanner (TLS) | Leica RTC500 or RTC700 / Trimble X12, Z+F IMAGER 5016A | The core 3 mm sensor. Static station scans. Keep standoff ≤ about 10 m. Model range noise as a function of range and incidence angle, not the best-case figure. |
 | Ground platform | Boston Dynamics Spot carrying a TLS | Covers the sides and the belly (about 2.0 m clearance), driving between stations. Engines come down to about 0.9 m, so check that the robot plus scanner fits, or scan the nacelles from beside them. Check for an official vendor integration (Trimble X-series on Spot, Leica BLK ARC on Spot). If the survey TLS can't ride on Spot, use a heavier AMR and note it. |
 | Overhead platform | Existing hangar crane (bridge underside about 21.5 m) with a TLS on a hoisted, sway-damped head | Covers the fuselage crown, wing tops and horizontal tail. Reuse the sample's approach for crane positioning (bridge, trolley and hoist encoders), and add the tracker. There's only one bridge, so plan for one crane head. |
-| Pose / control | Leica AT960-LR (alternative AT500) on the perimeter walkway | Measures a reflector/T-Mac on each scanner at every station. A tracker follows one target at a time: robots scan at fixed stations, so the tracker can take turns between them. The aircraft blocks line of sight, so test 1 vs 2 trackers (opposite walkways). |
-| Backup reference | AprilTag panels on walls and columns | Coarse localization and a check on the tracker. Not sensors, so they don't count toward the 20. |
+| Pose (main method) | Scan-to-hangar matching, no extra hardware (`pipeline/localize.py`) | Decided by TJ 2026-12-19. Re-check accuracy with `python -m runner.localization_check <stl>`. Every TLS scan also captures walls, roof and floor. Register those points to the published hangar STL (the map), starting from odometry. Works without line of sight to a tracker. Assumes the hangar matches its model. |
+| Pose (independent check) | One Leica AT960-LR (alternative AT500) on the perimeter walkway, with plain reflectors | Each scanner carries at least 3 reflectors (position only, 80 m radius). Compare the tracker's reading with the matched pose and log the difference. Not used to compute poses. Many ground stations are hidden from it, which is fine for a check. |
+| Backup reference | AprilTag panels on walls and columns | Optional coarse localization if odometry drifts too far for matching. Not sensors, so they don't count toward the 20. |
 | Search | The first TLS station scans (low-density, wide) | Finds the object and seeds the occupancy map. Only add a dedicated lidar if search turns out slow. |
 
 Drop from the Perplexity BOM: the total station, the 30–50 target tripods, handheld scanners and human-crew items. Nothing in the run can be manual.
@@ -103,8 +104,7 @@ Code everything so the number of scanners, robots and trackers comes from config
 |---|---|---|---|---|
 | A | 1 | 1 | 1 | 4 |
 | B | 3 | 1 | 1 | 8 |
-| C | 3 | 1 | 2 | 9 |
-| D | 5 | 1 | 2 | 13 |
+| C | 5 | 1 | 1 | 12 |
 
 For each run, record: coverage at 3 mm and at 100 mm, RMS error, simulated time to full scan, hardware cost, sensor count and collision count. Produce one comparison table plus a chart (coverage vs time, coverage vs cost) for the write-up and presentation.
 
@@ -116,11 +116,17 @@ For each run, record: coverage at 3 mm and at 100 mm, RMS error, simulated time 
 - Leica AT960-LR: 1,000 Hz, +/-15 um + 6 um/m, T-Mac rotation +/-0.01 deg typical, 14.2 kg, reseller USD 74,900. AT500: 100 Hz, same accuracy, reseller USD 41,500.
 - Spot ([product page](https://bostondynamics.com/products/spot/)): payload up to 20.43 kg, 0.52-0.70 m walking height, 1.6 m/s, 564 Wh, 90 min average runtime, 60 min recharge. Leica BLK ARC on Spot is only +/-10 mm, so it can't be the 3 mm sensor.
 
+### Pose accuracy, measured 2026-12-19
+
+120 simulated stations (787 and a tilted 30 m beam, half ground, half crane), starting 0.3 m and 2 deg off: error at 10 m is about 0.1 mm median and 0.73 mm worst, every fix accepted. Starts up to 1 m and 5 deg off give the same result. At 2 m and 15 deg, 2 of 120 failed and both were rejected by the fit check. The tracker check sees about 75% of stations and agrees to 1.8 mm or better.
+
+Main limit: if the real hangar's surfaces sit 5 mm (1 sigma) off the model, stations disagree by about 7 mm RMS and the fit check does not notice. The challenge simulates the published STL, so this doesn't affect the score, but say so in the write-up. Aligning overlapping scans to each other would reduce it.
+
 ### Open hardware checks
 
 - Spot plus an RTC is roughly 0.77-0.95 m tall before any mount (0.52-0.70 m plus 0.25 m), so it may not fit under the 0.9 m engines.
 - Spot's payload limit covers a 5.5 kg RTC500. A vendor-supported mount for it isn't confirmed.
-- **Tracker reach.** The [AT960 brochure](https://www.fullbright.com.tw/Catalog_file/HM/Leica/Leica_AT960_FB.pdf) gives T-Mac volume as a DIAMETER: 40 m for the LR, 60 m for the XR (so 20 m and 30 m radius). Plain reflectors reach 160 m diameter. From the walkway a T-Mac is out of range at most stations, so the pose method needs a decision before milestone 5.
+- **Tracker reach.** The [AT960 brochure](https://www.fullbright.com.tw/Catalog_file/HM/Leica/Leica_AT960_FB.pdf) gives T-Mac volume as a DIAMETER: 40 m for the LR, 60 m for the XR (so 20 m and 30 m radius). Plain reflectors reach 160 m diameter. From the walkway a T-Mac is out of range at most stations, which is why the tracker is only a check, with plain reflectors.
 - A hoisted TLS has to hold still for a whole scan of minutes. The sway-damped head needs a real product and a residual-motion figure.
 - The crane bridge is fixed geometry in the hangar STL at x about -12. Decide how the moving bridge is shown and collision-checked.
 

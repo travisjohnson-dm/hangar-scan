@@ -6,6 +6,7 @@ pulls in no sim code. The checker itself is tested against known violations.
 
 import ast
 import dataclasses
+import inspect
 import pkgutil
 import re
 import subprocess
@@ -16,13 +17,14 @@ import pytest
 
 import interface.messages as messages
 import pipeline
+from pipeline import hangar_map
 
 ROOT = Path(__file__).resolve().parent.parent
 
 # Allowlist, so a new dependency has to be added here on purpose.
 PIPELINE_IMPORTS = set(
     "pipeline interface numpy scipy open3d yaml "
-    "abc collections contextlib dataclasses enum functools heapq itertools json "
+    "abc collections contextlib dataclasses enum functools hashlib heapq itertools json "
     "logging math os pathlib queue time typing warnings".split()
 )
 MESH_NAMES = re.compile(
@@ -33,7 +35,11 @@ DYNAMIC_NAMES = {"__import__", "eval", "exec", "compile", "importlib", "__builti
 FORBIDDEN_TEXT = re.compile(r"\.stl\b|\.obj\b|\.glb\b|assets/samples|b787", re.I)
 
 
-def violations(source: str, allowed: set[str]) -> list[str]:
+# The one sanctioned mesh load: the published hangar, which is the robots' map.
+HANGAR_MAP = ROOT / "pipeline" / "hangar_map.py"
+
+
+def violations(source: str, allowed: set[str], hangar_map: bool = False) -> list[str]:
     tree = ast.parse(source)
     found = []
     docstrings = {
@@ -45,7 +51,7 @@ def violations(source: str, allowed: set[str]) -> list[str]:
     }
 
     def check_name(name: str, line: int) -> None:
-        if MESH_NAMES.match(name):
+        if MESH_NAMES.match(name) and not hangar_map:
             found.append(f"line {line}: mesh access via {name}")
         if TRUTH_NAMES.search(name):
             found.append(f"line {line}: ground-truth name {name}")
@@ -77,7 +83,7 @@ def violations(source: str, allowed: set[str]) -> list[str]:
             check_name(node.arg, line)
         elif isinstance(node, ast.Constant) and isinstance(node.value, str):
             if id(node) not in docstrings:
-                if FORBIDDEN_TEXT.search(node.value):
+                if FORBIDDEN_TEXT.search(node.value) and not (hangar_map and node.value == "hangar.stl"):
                     found.append(f"line {line}: mesh path {node.value!r}")
                 check_name(node.value, line)
     return found
@@ -89,7 +95,7 @@ def sources(package: str) -> list[Path]:
 
 @pytest.mark.parametrize("path", sources("pipeline"), ids=lambda p: str(p.relative_to(ROOT)))
 def test_pipeline_is_clean(path):
-    assert violations(path.read_text(), PIPELINE_IMPORTS) == []
+    assert violations(path.read_text(), PIPELINE_IMPORTS, path == HANGAR_MAP) == []
 
 
 @pytest.mark.parametrize("path", sources("interface"), ids=lambda p: str(p.relative_to(ROOT)))
@@ -107,6 +113,18 @@ def test_sim_does_not_import_pipeline(path):
         elif isinstance(node, ast.ImportFrom):
             names = [node.module or ""]
         assert not [n for n in names if n.split(".")[0] in ("pipeline", "runner")]
+
+
+def test_hangar_map_loads_only_the_published_hangar(monkeypatch, tmp_path):
+    source = HANGAR_MAP.read_text()
+    assert violations(source.replace('"hangar.stl"', '"object.stl"'), PIPELINE_IMPORTS, True)
+    assert violations(source, PIPELINE_IMPORTS)  # no other file gets the exception
+    assert list(inspect.signature(hangar_map.HangarMap).parameters) == []  # no path to pass in
+    other = tmp_path / "other.stl"
+    other.write_bytes(b"not the hangar")
+    monkeypatch.setattr(hangar_map, "_PATH", other)
+    with pytest.raises(ValueError, match="not the published hangar"):
+        hangar_map.HangarMap()
 
 
 def test_messages_carry_no_truth():

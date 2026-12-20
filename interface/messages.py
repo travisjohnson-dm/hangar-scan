@@ -35,12 +35,12 @@ class ProprioPacket:
 
 @dataclass(frozen=True)
 class TrackerMeasurement:
-    """A laser tracker's 6DoF reading of one target, noise already applied."""
+    """A laser tracker's reading of one reflector, noise already applied."""
 
     sensor_id: str
     timestamp: float
     target_id: str
-    target_in_sensor: np.ndarray  # (4, 4)
+    position: np.ndarray  # (3,) in the tracker's frame, metres
 
 
 @dataclass(frozen=True)

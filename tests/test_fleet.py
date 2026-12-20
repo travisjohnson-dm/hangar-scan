@@ -39,17 +39,17 @@ def still(id, xyz, rpy=(0, 0, 0), **kw):
 
 def scanner(xyz, **kw):
     return still("rig", xyz, sensors=[{"id": "tls", "spec": "rtc500", "link": "base"}],
-                 targets=[{"id": "tmac", "link": "base", "xyz": [0.3, 0, 0]}], **kw)
+                 targets=[{"id": "refl", "link": "base", "xyz": [0.3, 0, 0]}], **kw)
 
 
 def tracker(xyz, rpy=(0, 0, 0)):
     return still("tracker", xyz, rpy, sensors=[{"id": "head", "spec": "at960", "link": "base"}])
 
 
-TRACK = Command("tracker", "track", {"sensor": "head", "target": "tmac"})
+TRACK = Command("tracker", "track", {"sensor": "head", "target": "refl"})
 
 
-@pytest.mark.parametrize("name, sensors", [("A", 4), ("B", 8), ("C", 9), ("D", 13)])
+@pytest.mark.parametrize("name, sensors", [("A", 4), ("B", 8), ("C", 12)])
 def test_fleets_match_the_plan(scene, name, sensors):
     fleet = load_fleet(name)
     assert sensor_count(fleet) == sensors
@@ -116,7 +116,7 @@ def test_scan_rejections(scene):
         (Command("spot_1", "capture", {"sensor": "spot_1_tls", "mode": "warp"}), "unknown scan mode"),
         (Command("spot_1", "follow_path", {"waypoints": [{"x": 1}], "capture": "spot_1_tls"}), "standstill"),
         (Command("tracker_1", "capture", {"sensor": "tracker_1_head"}), "no sensor"),
-        (Command("spot_1", "track", {"sensor": "tracker_1_head", "target": "spot_1_tmac"}), "no tracker"),
+        (Command("spot_1", "track", {"sensor": "tracker_1_head", "target": "spot_1_refl_1"}), "no tracker"),
         (Command("tracker_1", "track", {"sensor": "tracker_1_head", "target": "ghost"}), "unknown target"),
     ]:
         result = world.submit(command)
@@ -125,21 +125,16 @@ def test_scan_rejections(scene):
 
 def test_tracker_accuracy_matches_the_datasheet(scene):
     world = World(scene, [scanner((-6, 0, 2)), tracker((-6, -10, 2))], SPECS)
-    readings = []
-    for _ in range(300):
-        readings += [m.target_in_sensor for m in run(world, TRACK) if isinstance(m, TrackerMeasurement)]
-    offset = np.array([r[:3, 3] for r in readings]) - [0.3, 10, 0]
+    readings = [m.position for _ in range(300) for m in run(world, TRACK) if isinstance(m, TrackerMeasurement)]
+    offset = np.array(readings) - [0.3, 10, 0]
     assert offset.std(axis=0) * 3 == pytest.approx(np.full(3, 75e-6), rel=0.15)  # 15 um + 6 um/m
-    angle = [np.arccos(np.clip((np.trace(r[:3, :3]) - 1) / 2, -1, 1)) for r in readings]
-    per_axis = np.degrees(np.sqrt(np.mean(np.square(angle)) / 3))
-    assert per_axis * 2 == pytest.approx(0.01, rel=0.15)
 
 
 @pytest.mark.parametrize(
     "fleet, reason",
     [
         ([scanner((-6, 0, 2)), tracker((6, 0, 2))], "no line of sight"),  # box in the way
-        ([scanner((-6, 0, 2)), tracker((-6, -30, 2))], "out of range"),
+        ([scanner((-6, 0, 2)), tracker((-6, -1, 2))], "out of range"),
         ([scanner((-6, 0, 10)), tracker((-6, -1.5, 2))], "field of view"),
         ([scanner((-6, 0, 2)), tracker((-6, -10, 2)),
           still("post", (-6, -5, 2), capsules=[{"link": "base", "start": [0, 0, 0], "radius": 0.5}])], "no line of sight"),
@@ -155,25 +150,7 @@ def test_tracker_will_not_measure_a_moving_robot(scene):
     world = World(scene, load_fleet("A"), SPECS)
     world.submit(Command("spot_1", "move_to", {"x": -14.0}))
     messages = []
-    world.submit(Command("tracker_1", "track", {"sensor": "tracker_1_head", "target": "spot_1_tmac"}))
+    world.submit(Command("tracker_1", "track", {"sensor": "tracker_1_head", "target": "spot_1_refl_1"}))
     while not any(isinstance(m, CommandResult) and m.robot_id == "tracker_1" for m in messages):
         messages += world.step()[0]
     assert ("aborted", "target is moving") in [(m.status, m.reason) for m in messages if isinstance(m, CommandResult)]
-
-
-def test_tracker_pose_puts_scan_points_on_the_surface(scene):
-    """The whole measurement chain, using only what the pipeline is given plus the
-    fixed calibration (tracker location, T-Mac to scanner offset)."""
-    rig = scanner((-6, 0, 2), jitter_m=0.005, jitter_deg=0.3, sway_m=0.0002)
-    head = tracker((-10, -10, 2), (0, 0, 45))
-    world = World(scene, [rig, head], SPECS, seed=5)
-    world.robots["rig"].new_stance()
-    (reading,) = [m for m in run(world, TRACK) if isinstance(m, TrackerMeasurement)]
-    packets = run(world, Command("rig", "capture", {"sensor": "tls", "mode": "search"}))
-    points = np.concatenate([m.points for m in packets if isinstance(m, SensorPacket)])
-    estimate = head.base @ reading.target_in_sensor @ np.linalg.inv(rig.targets[0].offset) @ rig.mounts[0].offset
-    assert np.linalg.norm(estimate[:3, 3] - [-6, 0, 2]) > 0.001  # the nominal pose is wrong
-    found = points @ estimate[:3, :3].T + estimate[:3, 3]
-    face = np.all(np.abs(found - [-2, 0, 2]) < [0.05, 1.8, 0.8], axis=1)
-    error = found[face, 0] + 2
-    assert face.sum() > 5_000 and np.sqrt(np.mean(error**2)) < 0.003
