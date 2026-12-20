@@ -133,7 +133,7 @@ Report this as the offset of object points from truth in mm, not as pose error. 
 ### Registration: two layers (decided by TJ 2026-12-19)
 
 1. **Hangar matching** (built, `pipeline/localize.py`) gives every station an absolute pose, its covariance, and the direction it is held least firmly. A fix is used only if `ok`: it fits the map and no direction is weak.
-2. **Scan-to-scan refinement on the object** (planned, `pipeline/refine.py`) makes overlapping stations agree with each other where it counts, on the object's surface.
+2. **Scan-to-scan refinement on the object** (built, `pipeline/refine.py`) makes overlapping stations agree with each other where it counts, on the object's surface.
 
 Plan for layer 2:
 - Object points are what layer 1 leaves over: points more than a few cm from the map. Keep a thinned set per station (about 2 cm cubes, with local normals and the sensor noise at that range and incidence).
@@ -143,6 +143,15 @@ Plan for layer 2:
 - A station with a weak hangar fix can be used if overlap holds its weak direction. Otherwise the planner rescans from elsewhere.
 - Accept the refined poses only if held-out overlap residuals go down and no station moves further than its prior allows. Otherwise keep layer 1. On the published hangar layer 1 is already good to a fraction of a mm, so refinement must be shown not to make it worse.
 - Test with the cases layer 1 finds hard: the hangar off its model by 5 mm, weak views, a long beam and a smooth cylinder. Report object-point offsets in mm, before and after.
+
+Measured on the 57 stations of the full 787 run, 2026-12-19:
+- Exact hangar: matching alone leaves object points 0.02 mm off (median station), 0.17 mm worst. Refinement has nothing to add, so it is rejected (it must cut the held-out residual by 20%).
+- Stations made to disagree by 3 mm per axis (4 random sets): median 4.4-5.4 mm before, 0.9-1.6 mm after. Worst station 9.2-10.3 mm before, 4.3-7.7 mm after. Up to 2 of 57 stations got worse, by at most 1.5 mm.
+- Not tested yet: a full mission in a hangar that is 5 mm off its model.
+
+### First full run, 2026-12-19 (fleet A, 787, full resolution)
+
+96.3% coverage at 3 mm, 99.1% at 100 mm, RMS 0.41 mm, 0 collisions, 3,531 s simulated scan time, 57 scan stations plus 17 search scans, 4 sensors, 261M points, 3.4 GB. About 18.5 min of computing on TJ's Mac. In a draft run the gaps were mainly the nose, engines and landing gear.
 
 ### Open hardware checks
 

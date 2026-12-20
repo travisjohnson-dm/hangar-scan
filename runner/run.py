@@ -10,6 +10,7 @@ import argparse
 import dataclasses
 import json
 import logging
+import pickle
 import time
 from pathlib import Path
 
@@ -45,6 +46,7 @@ def main() -> None:
     parser.add_argument("--draft", type=float, default=1.0)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--no-score", action="store_true")
+    parser.add_argument("--keep", action="store_true", help="keep station scans and registration inputs in work/")
     args = parser.parse_args()
     out = args.out or ROOT / "runs" / time.strftime("%Y%m%d-%H%M%S")
     out.mkdir(parents=True, exist_ok=True)
@@ -66,7 +68,7 @@ def main() -> None:
                 break
         collisions, truth = session.collisions, session.scan_truth
     flown = time.time()
-    count, refinement = mission.build_cloud(out / "output.ply", CELL_M * args.draft)
+    count, refinement = mission.build_cloud(out / "output.ply", CELL_M * args.draft, keep=args.keep)
     report = {
         "fleet": args.fleet, "draft": args.draft, "sensors": sensor_count(platforms),
         "scan_time_s": round(mission.last_scan_s, 1), "stations": sum(s.stored is not None for s in mission.stations),
@@ -81,6 +83,9 @@ def main() -> None:
         report["tracker_check"] = {
             "stations": len(np.unique(seen)), "median_mm": round(float(np.median(result.residual_m)) * 1000, 3),
             "worst_mm": round(float(result.residual_m.max()) * 1000, 3), "suspects": [int(s) for s in result.suspects(seen)]}
+    if args.keep:
+        with open(out / "work" / "registration.pkl", "wb") as f:
+            pickle.dump({**mission.registration, "poses": mission.poses, "truth": truth}, f)
     merged = time.time()
     if mission.poses:  # how far each layer leaves object points 10 m away from truth
         for layer, name in enumerate(("hangar_matching", "after_refinement")):

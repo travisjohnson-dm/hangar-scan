@@ -101,6 +101,7 @@ class Mission:
         self.finished = False
         self.pool = ThreadPoolExecutor(WORKERS)
         self.poses: dict[int, tuple[np.ndarray, np.ndarray]] = {}  # station: matched, refined
+        self.registration: dict = {}  # inputs of the last refinement, for inspection
         self.last_scan_s = 0.0
 
     # --- message handling -------------------------------------------------
@@ -528,18 +529,19 @@ class Mission:
 
     # --- the result -------------------------------------------------------
 
-    def build_cloud(self, output: Path, cell_m: float) -> tuple[int, Refinement | None]:
+    def build_cloud(self, output: Path, cell_m: float, keep: bool = False) -> tuple[int, Refinement | None]:
         """Refine the poses on the object, then stitch everything into one file."""
         used = [s for s in self.stations if s.stored is not None and s.points]
         if not used:
             return merging.merge([], output, cell_m, self.work), None
         sigmas = [(max(1e-4, 2 * np.sqrt(np.trace(s.fix.covariance[3:, 3:])), s.fix.map_error_m),
                    max(1e-5, 2 * np.sqrt(np.trace(s.fix.covariance[:3, :3])), s.fix.map_error_m / 10)) for s in used]
+        self.registration = {"numbers": [s.number for s in used], "patches": [s.patch for s in used], "sigmas": sigmas}
         result = refine([s.fix.sensor_in_world for s in used], [s.patch for s in used], sigmas)
         self.poses = {s.number: (s.fix.sensor_in_world, p) for s, p in zip(used, result.poses)}
         tags = {i: k + 1 for k, i in enumerate(self.robots)}
         placed = [merging.Placed(s.stored, p, s.fix.range_offset_m, tags[s.robot.id]) for s, p in zip(used, result.poses)]
         count = merging.merge(placed, output, cell_m, self.work)
-        for s in used:
+        for s in used if not keep else []:
             s.stored.unlink()
         return count, result

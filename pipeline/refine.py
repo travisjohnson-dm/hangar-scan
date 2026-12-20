@@ -17,8 +17,12 @@ CELL_M = 0.02
 GATES_M = (0.03, 0.015, 0.008, 0.004, 0.003, 0.003)
 MIN_MATCHES = 300
 PAIR_POINTS = 15000
-PAIR_WEIGHT = 500  # a pair counts as this many independent points: errors are correlated
+# A pair counts as this many independent points. Matching cells on curved surfaces leaves a
+# shared bias of about 0.25 mm that more points don't average out. Trusting a pair beyond
+# that lets the bias swing a station several mm in directions the overlap barely holds.
+PAIR_WEIGHT = 5
 POINT_SIGMA_M = 0.0005
+MIN_IMPROVEMENT = 0.2  # smaller gains in the held-out residual are noise, not better poses
 
 
 @dataclass(frozen=True)
@@ -120,8 +124,8 @@ def refine(poses: list[np.ndarray], patches: list[Patch], sigmas: list[tuple[flo
     too_far = [k for k, m in enumerate(moves) if m > 4 * sigmas[k][0]]
     if too_far:
         reason = f"{len(too_far)} stations moved further than their hangar fix allows"
-    elif after >= 0.98 * before:
-        reason = "held-out overlaps did not improve"
+    elif after > (1 - MIN_IMPROVEMENT) * before:
+        reason = "held-out overlaps did not clearly improve"
     else:
         reason = ""
     return Refinement(current if not reason else poses, not reason, len(pairs), before, after, max(moves), reason)
