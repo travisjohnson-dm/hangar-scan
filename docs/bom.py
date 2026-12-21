@@ -11,10 +11,10 @@ ONE_SELLER = 0.15  # a single seller's price: +/- 15%
 # group, item, make and model, qty, unit, (low, high) or None for +/- 15%, basis, source, justification, price note
 LINES = [
     ("Ground system", "Ground scanner", "Leica RTC500 laser scanner package", 1, 62_000, None, "Distributor", "fltgeosystems.com",
-     "The 3 mm sensor: 1.5 mm point accuracy at 10 m and 0.2 mm noise. At 5.5 kg it fits Spot's payload and works upright or upside down. The RTC700 adds range we don't need.",
+     "The 3 mm sensor: 1.5 mm point accuracy at 10 m and 0.2 mm noise. At 5.5 kg (6.2 kg with its two batteries) it fits Spot's payload and works upright or upside down. The RTC700 adds range we don't need.",
      "FLT Geosystems lists the package at $61,999.99."),
     ("Ground system", "Walking robot", "Boston Dynamics Spot (base robot)", 1, 74_500, (74_500, 111_700), "Quote required", "techcrunch.com",
-     "Walks under the belly and wings on its own and carries up to 20.43 kg. Covers the sides, belly, engines and landing gear. Worth the cost: its payload takes the 6.2 kg RTC500, and one is enough. Setups with 3 or 5 Spots cost $273,000 to $546,000 more and saved at most 3 minutes on the 787.",
+     "Walks under the belly and wings on its own and carries up to 20.43 kg. Covers the sides, belly, engines and landing gear. Worth the cost: its 20.43 kg payload takes the RTC500 with its batteries (6.2 kg), and one is enough. Setups with 3 or 5 Spots cost $273,000 to $546,000 more and saved at most 3 minutes on the 787.",
      "$74,500 was the 2020 list price, and Boston Dynamics now sells by quote. The top of the range is a reseller's top Spot Enterprise package, which includes a dock."),
     ("Ground system", "Charging dock", "Boston Dynamics Spot Dock", 1, 20_000, (12_000, 30_000), "Estimate", "bostondynamics.com",
      "Lets Spot recharge with no person present. Worth the cost: without it a person must plug Spot in, which the no-human rule forbids. Spot averages 90 min per charge and the 787 left it at 63%, so a larger object or a second scan would need the dock.",

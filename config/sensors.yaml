@@ -29,9 +29,16 @@ sensors:
     product: Leica AT960-LR with reflectors
     datasheet: https://www.fullbright.com.tw/Catalog_file/HM/Leica/Leica_AT960_FB.pdf
     range_m: [1.5, 80.0]           # reflector volume is 160 m in diameter; minimum is a PLACEHOLDER
+    # Horizontal field of view 360 deg (brochure). Resolution: not published; the brochure gives
+    # 1,000 points/s and AIFM distance accuracy +/-0.5 um/m, covered by the accuracy below.
     # User manual v1.2, https://www.metrica.gr/wp-content/uploads/Leica-AT-AT930-AT960-Man.-1.2.pdf
     elevation_deg: [-55.0, 75.0]
     position_floor_m: 0.000005     # 1 sigma, from +/-(15 um + 6 um/m) read as 3 sigma
     position_per_m: 0.000002
     acquire_s: 5.0                 # PLACEHOLDER: turn to the target and lock
     measure_s: 1.0                 # PLACEHOLDER: averaging time
+
+# Spot's built-in stereo cameras count as one sensor but our software doesn't read them, so
+# they have no entry above. Published (https://bostondynamics.com/products/spot/ and
+# https://bostondynamics.com/wp-content/uploads/2020/10/spot-specifications.pdf): 360 deg
+# horizontal field of view, 4 m range, more than 2 lux. Resolution and noise: not published.

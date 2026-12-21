@@ -7,7 +7,7 @@ The final system (fleet A) uses **4 perception sensors out of the 20 allowed**. 
 | 1 | Leica RTC500 laser scanner | On the back of a Boston Dynamics Spot | Sides, belly, wing undersides, engines, landing gear |
 | 2 | Leica RTC500 laser scanner, upside down | On a stabilised head under the hangar crane | Crown, wing tops, tail |
 | 3 | Leica AT960-LR laser tracker | Fixed on the perimeter walkway | Independent check of where the scanners stood |
-| 4 | Spot's built-in cameras | On Spot | Not used by our software. Counted to be on the safe side |
+| 4 | Spot's built-in stereo cameras | On Spot | Not used by our software. Counted to be on the safe side |
 
 The values below are in [`config/sensors.yaml`](../config/sensors.yaml) and [`config/platforms.yaml`](../config/platforms.yaml), which the simulator reads directly.
 
@@ -44,8 +44,10 @@ Sources: [brochure](https://www.fullbright.com.tw/Catalog_file/HM/Leica/Leica_AT
 
 | Property | Published | Used in the simulation |
 |---|---|---|
+| Horizontal field of view | 360° (brochure) | The same |
+| Vertical field of view | -55° to +75° (user manual) | The same |
 | Reflector range | 160 m diameter | 1.5 to 80 m (minimum assumed) |
-| Vertical range | -55° to +75° | The same |
+| Resolution | Not published. The brochure gives a data rate of 1,000 points/s and distance accuracy of ±0.5 µm/m instead | Not modelled separately: the accuracy below covers it |
 | Accuracy | ±15 µm + 6 µm/m (maximum permissible error) | A third of that as 1 sigma: 5 µm + 2 µm/m |
 | Time per reading | 1,000 points/s | 5 s to find the reflector, 1 s to measure (assumed) |
 
@@ -63,6 +65,20 @@ Source: [product page](https://bostondynamics.com/products/spot/).
 | Size | 1,100 x 500 x 610 mm when walking | The same, plus scanner: 0.93 m tall in total |
 
 Spot's odometry drift isn't published. We use 2.3% of the distance walked, from a [study of legged robots](https://arxiv.org/pdf/2507.11447), plus random drift in position and heading.
+
+## Spot's built-in stereo cameras
+
+Sources: [product page](https://bostondynamics.com/products/spot/) and [specification sheet](https://bostondynamics.com/wp-content/uploads/2020/10/spot-specifications.pdf).
+
+Spot uses these cameras for its own obstacle avoidance. Our software doesn't read them, so they are not simulated. We count them as one sensor to be on the safe side.
+
+| Property | Published |
+|---|---|
+| Field of view | 360° horizontal. Vertical not published |
+| Range | 4 m |
+| Resolution | Not published |
+| Noise | Not published |
+| Lighting | More than 2 lux |
 
 ## Crane
 
