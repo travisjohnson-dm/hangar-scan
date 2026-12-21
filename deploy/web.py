@@ -99,7 +99,7 @@ def create(store, start: Callable[[str], None]) -> FastAPI:
 
     @app.get("/api/runs")
     def runs():
-        found = [s for run in store.runs() if run in LISTED and (s := describe(run))]
+        found = [s for run in sorted(LISTED) if (s := describe(run))]  # no bucket listing: it sometimes stalls
         return sorted(found, key=lambda s: -s["updated"])
 
     @app.get("/api/runs/{run}")

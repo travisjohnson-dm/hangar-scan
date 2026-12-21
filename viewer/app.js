@@ -561,7 +561,7 @@ const MINE = 'hangar-scan-runs';
 const mine = () => { try { return JSON.parse(localStorage.getItem(MINE)) ?? []; } catch { return []; } };
 const remember = (id) => { try { localStorage.setItem(MINE, JSON.stringify([id, ...mine().filter((x) => x !== id)].slice(0, 50))); } catch { /* private mode */ } };
 async function listRuns() {
-  const api = () => fetch('/api/runs', { cache: 'no-store' }).catch(() => null);
+  const api = () => fetch('/api/runs', { cache: 'no-store', signal: AbortSignal.timeout(15000) }).catch(() => null);
   let reply = await api();
   if (!reply?.ok) { await new Promise((r) => setTimeout(r, 2000)); reply = await api(); } // once more, e.g. during a deploy
   live = Boolean(reply?.ok && reply.headers.get('content-type')?.includes('json'));
@@ -569,7 +569,7 @@ async function listRuns() {
   let found = await reply.json();
   if (live) {
     const wanted = [...new Set([...mine(), ...(location.hash ? [decodeURIComponent(location.hash.slice(1))] : [])])].filter((id) => !found.some((r) => r.id === id));
-    const own = await Promise.all(wanted.map((id) => fetch(`/api/runs/${encodeURIComponent(id)}`, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null)));
+    const own = await Promise.all(wanted.map((id) => fetch(`/api/runs/${encodeURIComponent(id)}`, { cache: 'no-store', signal: AbortSignal.timeout(15000) }).then((r) => (r.ok ? r.json() : null)).catch(() => null)));
     found = [...own.filter(Boolean).map((r) => ({ ...r, own: true })), ...found];
   }
   runs = found.filter((r) => ['done', 'running', 'waiting'].includes(r.state) || !live);
