@@ -4,12 +4,16 @@ Upload an STL of any object. Two robots find it in the hangar, scan it and retur
 
 | Boeing 787-10, full resolution | Result |
 |---|---|
-| Coverage at 3 mm | 96.5% on average (95.8 to 96.9% over 3 runs) |
-| Time to full scan, simulated | 61 to 67 minutes |
-| RMS error | 0.4 mm |
+| Coverage within 3 mm | 96.1% |
+| Coverage within 100 mm | 99.1% |
+| Time to full scan, simulated | 61 minutes |
+| RMS error | 0.42 mm |
+| Closest approach to the aircraft | 0.24 m (Spot) |
 | Collisions | 0 |
 | Sensors | 4 of 20 |
-| Hardware | $327,238 ([bill of materials](BOM.pdf)) |
+| Hardware | $374,962, range $314,915 to $501,709 ([bill of materials](BOM.pdf)) |
+
+*From the live site's run. Repeat runs on a Mac ranged from 95.8 to 96.9% and 61 to 67 minutes.*
 
 Try it: **[hangar-scan-web.us-east.modal.run](https://travis42593--hangar-scan-web.us-east.modal.run)**
 
@@ -94,11 +98,26 @@ We compared 1, 3 and 5 Spots on three objects. More Spots barely help on the 787
 
 | Fleet A | Coverage at 3 mm | Scan time | RMS error | Collisions |
 |---|---:|---:|---:|---:|
-| 787 (68 m) | 96.3% | 61 min | 0.43 mm | 0 |
+| 787 (68 m) | 96.1% | 61 min | 0.42 mm | 0 |
 | Beam (30 m) | 99.7% | 20 min | 0.48 mm | 0 |
 | Small part (2.5 m) | 99.4% | 8 min | 0.40 mm | 0 |
 
-These are from the fleet comparison, one run each. The hosted version scored 96.1% on the 787 in 61 simulated minutes, and took 49 minutes from upload to download link.
+The 787 row is the live site's run, which took 49 minutes from upload to download link. The beam and part rows are from the fleet comparison, one run each.
+
+On the 787, 99.1% of the surface had a point within 100 mm. By part of the aircraft:
+
+| Region | Share of surface | Within 3 mm | Within 100 mm |
+|---|--:|--:|--:|
+| Fuselage | 44.8% | 98.4% | 99.8% |
+| Wings | 27.0% | 97.3% | 100.0% |
+| Nose | 9.4% | 95.0% | 98.3% |
+| Engines | 8.4% | 87.1% | 94.6% |
+| Tail | 7.9% | 98.6% | 100.0% |
+| Landing gear | 2.5% | 67.5% | 93.2% |
+
+The regions are boxes measured on the sample aircraft, used only for this table (`sim/regions.py`).
+
+**Clearance.** Replaying the true positions through the collision checker (`sim/clearance.py`), Spot came no closer than 0.24 m to the aircraft and the crane scan head no closer than 1.04 m. The scan head stayed 2.4 m from the hangar structure, and the two robots never came within 10.0 m of each other. These are gaps between the collision shapes that enclose each robot, so the real gaps are at least this large.
 
 ## Stress tests and limits
 
@@ -117,7 +136,7 @@ Each test is one run. "Off" and "moves" are 1 sigma. The crane test used a sligh
 Other limits:
 
 - **Low undersides.** Spot and its scanner stand 0.93 m tall and need about 1.05 m. A flat underside lower than that isn't covered.
-- **The last few percent.** In an early test on the 787, the gaps were mainly around the nose, engines and landing gear.
+- **The last few percent.** Most of what is missing is inside the landing gear (67.5% covered) and around the engines (87.1%), where parts hide each other from every station Spot can reach.
 - **Crane head.** How still it hangs is our assumption. No product we found publishes a figure.
 - **Robots don't block scans.** The simulated scanners don't see other robots. A real system would have to remove them from the cloud.
 - **Crane bridge.** The viewer moves the bridge, but the simulator treats it as fixed. Collisions are checked for the hoist cable and the scan head, not the bridge.

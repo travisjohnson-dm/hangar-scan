@@ -1,4 +1,5 @@
 """Makes BOM.pdf and write-up.pdf from the Markdown files. Needs Google Chrome.
+Run docs/bom.py first if the BOM line items changed.
 
     uv run --with markdown python docs/build.py [path/to/chrome]
 """
@@ -23,16 +24,21 @@ th, td { border-bottom: .6pt solid #cdd4dc; padding: 4pt 6pt; text-align: left; 
 th { border-bottom: 1.2pt solid #1b2430; } table, tr { break-inside: avoid; }
 [style*="right"] { text-align: right; white-space: nowrap; }
 img { max-width: 100%; max-height: 105mm; display: block; margin: 6pt auto 3pt; } p:has(img) { break-inside: avoid; }
+small { color: #4a5563; font-size: 7.6pt; }
+.boxes { display: flex; gap: 8pt; margin: 8pt 0 10pt; } .box { flex: 1; border: .8pt solid #cdd4dc; border-radius: 4pt; padding: 7pt 9pt; color: #4a5563; font-size: 8.5pt; }
+.box b { display: block; color: #1b2430; font-size: 13pt; margin-bottom: 2pt; }
 em { color: #4a5563; } code { font-size: 9pt; } pre { background: #f3f5f7; padding: 7pt; border-radius: 4pt; }
 """
 
-for source, target in (("bom.md", "BOM.pdf"), ("write-up.md", "write-up.pdf")):
+WIDE = "@page { size: A4 landscape; margin: 12mm 12mm; } ul { break-inside: avoid; } h2 + p, h2 + table { break-before: avoid; } p:has(+ ul), p:has(+ table) { break-after: avoid; } table { font-size: 7.9pt; } td, th { padding: 3pt 4pt; } table:has(th:nth-child(8)) { table-layout: fixed; } table:has(th:nth-child(8)) th:nth-child(1) { width: 9%; } table:has(th:nth-child(8)) th:nth-child(2) { width: 15%; } table:has(th:nth-child(8)) th:nth-child(3) { width: 3.5%; } table:has(th:nth-child(8)) th:nth-child(4), table:has(th:nth-child(8)) th:nth-child(5) { width: 10.5%; } table:has(th:nth-child(8)) th:nth-child(6) { width: 7%; } table:has(th:nth-child(8)) th:nth-child(7) { width: 10.5%; }"
+
+for source, target, extra in (("bom.md", "BOM.pdf", WIDE), ("write-up.md", "write-up.pdf", "")):
     text = (DOCS / source).read_text()
     page = DOCS / f".{source}.html"
     title = text.splitlines()[0].lstrip("# ")
-    body = markdown.markdown(text, extensions=["tables", "fenced_code", "sane_lists"])
+    body = markdown.markdown(text, extensions=["tables", "fenced_code", "sane_lists", "md_in_html"])
     body = re.sub(r'<a href="(?!https?:)[^"]*">(.*?)</a>', r"\1", body)  # links to files next to it would break
-    page.write_text(f"<!doctype html><html lang=en><meta charset=utf-8><title>{title}</title><style>{STYLE}</style>{body}")
+    page.write_text(f"<!doctype html><html lang=en><meta charset=utf-8><title>{title}</title><style>{STYLE}{extra}</style>{body}")
     try:
         with tempfile.TemporaryDirectory() as profile:
             subprocess.run([CHROME, "--headless=new", f"--user-data-dir={profile}", "--no-pdf-header-footer",
