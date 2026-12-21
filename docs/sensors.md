@@ -60,7 +60,7 @@ Source: [product page](https://bostondynamics.com/products/spot/).
 | Property | Published | Used in the simulation |
 |---|---|---|
 | Top speed | 1.6 m/s | The same |
-| Payload | 20.43 kg on T-slot rails | RTC500 with batteries is about 6.2 kg |
+| Payload | 20.43 kg on T-slot rails (current product page; the 2020 specification sheet says 20.3 kg) | RTC500 with batteries is about 6.2 kg |
 | Battery | 564 Wh, 90 min average, 180 min standby, 60 min recharge | The same, at 188 W standing and 376 W walking. Payload would shorten it |
 | Size | 1,100 x 500 x 610 mm when walking | The same, plus scanner: 0.93 m tall in total |
 
