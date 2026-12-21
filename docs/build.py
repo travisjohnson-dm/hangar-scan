@@ -30,7 +30,7 @@ small { color: #4a5563; font-size: 7.6pt; }
 em { color: #4a5563; } code { font-size: 9pt; } pre { background: #f3f5f7; padding: 7pt; border-radius: 4pt; }
 """
 
-WIDE = "@page { size: A4 landscape; margin: 12mm 12mm; } ul { break-inside: avoid; } h2 + p, h2 + table { break-before: avoid; } p:has(+ ul), p:has(+ table) { break-after: avoid; } table { font-size: 7.9pt; } td, th { padding: 3pt 4pt; } table:has(th:nth-child(8)) { table-layout: fixed; } table:has(th:nth-child(8)) th:nth-child(1) { width: 9%; } table:has(th:nth-child(8)) th:nth-child(2) { width: 15%; } table:has(th:nth-child(8)) th:nth-child(3) { width: 3.5%; } table:has(th:nth-child(8)) th:nth-child(4), table:has(th:nth-child(8)) th:nth-child(5) { width: 10.5%; } table:has(th:nth-child(8)) th:nth-child(6) { width: 7%; } table:has(th:nth-child(8)) th:nth-child(7) { width: 10.5%; }"
+WIDE = "@page { size: A4 landscape; margin: 10mm 12mm; } h2 { margin: 12pt 0 5pt; } table { margin: 4pt 0 7pt; } ul { break-inside: avoid; } h2 + p, h2 + table { break-before: avoid; } p:has(+ ul), p:has(+ table) { break-after: avoid; } table { font-size: 7.6pt; } td, th { padding: 2.5pt 4pt; } table:has(th:nth-child(8)) { table-layout: fixed; } table:has(th:nth-child(8)) th:nth-child(1) { width: 8%; } table:has(th:nth-child(8)) th:nth-child(2) { width: 12.5%; } table:has(th:nth-child(8)) th:nth-child(3) { width: 3.5%; } table:has(th:nth-child(8)) th:nth-child(4), table:has(th:nth-child(8)) th:nth-child(5) { width: 10%; } table:has(th:nth-child(8)) th:nth-child(6) { width: 7%; } table:has(th:nth-child(8)) th:nth-child(7) { width: 9.5%; }"
 
 for source, target, extra in (("bom.md", "BOM.pdf", WIDE), ("write-up.md", "write-up.pdf", "")):
     text = (DOCS / source).read_text()
