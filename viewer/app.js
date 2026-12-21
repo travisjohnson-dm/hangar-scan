@@ -570,7 +570,7 @@ async function listRuns() {
   if (live) {
     const wanted = [...new Set([...mine(), ...(location.hash ? [decodeURIComponent(location.hash.slice(1))] : [])])].filter((id) => !found.some((r) => r.id === id));
     const own = await Promise.all(wanted.map((id) => fetch(`/api/runs/${encodeURIComponent(id)}`, { cache: 'no-store', signal: AbortSignal.timeout(15000) }).then((r) => (r.ok ? r.json() : null)).catch(() => null)));
-    found = [...own.filter(Boolean).map((r) => ({ ...r, own: true })), ...found];
+    found = [...own.filter(Boolean).map((r) => ({ ...r, own: mine().includes(r.id) })), ...found];
   }
   runs = found.filter((r) => ['done', 'running', 'waiting'].includes(r.state) || !live);
   $('upload').hidden = !live;
@@ -631,6 +631,7 @@ function progressBox(id, s) {
   if (s.surface) $('jobbar').value = s.surface; else $('jobbar').removeAttribute('value');
 }
 $('runs').onchange = (e) => open(e.target.value);
+addEventListener('hashchange', async () => { const id = decodeURIComponent(location.hash.slice(1)); if (id && id !== $('runs').value) { await listRuns(); open(id); } });
 
 let chosen = null;
 function choose(file) {
