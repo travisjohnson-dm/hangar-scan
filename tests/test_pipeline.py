@@ -225,7 +225,8 @@ def raised_box(tmp_path):
 
 def test_small_mission_end_to_end(raised_box, tmp_path, monkeypatch):
     """Unknown object: find it, scan it, stitch it, without touching anything."""
-    monkeypatch.setattr(sys, "argv", ["run", str(raised_box), "--draft", "10", "--out", str(tmp_path / "run")])
+    monkeypatch.setattr(sys, "argv", ["run", str(raised_box), "--draft", "10", "--out", str(tmp_path / "run"), "--live"])
+    monkeypatch.setattr(run, "LIVE_EVERY_S", 0.5)  # often, but not every step
     run.main()
     report = json.loads((tmp_path / "run" / "report.json").read_text())
     assert report["collisions"] == 0
@@ -243,6 +244,16 @@ def test_small_mission_end_to_end(raised_box, tmp_path, monkeypatch):
     raw = np.fromfile(play / "points.bin", "<u2", 3 * count).reshape(-1, 3) / 65535
     shown = raw * scene["points"]["size"] + scene["points"]["low"]
     assert np.all(shown > np.array([3, -6, 2.2]) - 0.01) and np.all(shown < np.array([7, -2, 4.2]) + 0.01)
+
+    # Live snapshots were written along the way, and the last one shows the run so far.
+    live = tmp_path / "run" / "live"
+    scene = json.loads((live / "scene.json").read_text())
+    assert scene["live"] and scene["snapshot"] >= 1 and scene["report"]["live"]
+    kept = {p.name for p in live.glob("points-*.bin")}
+    assert scene["points_file"] in kept and len(kept) <= 2
+    count = scene["points"]["count"]
+    assert count > 1000 and (live / scene["points_file"]).stat().st_size == 9 * count
+    assert all(s["t1"] is not None for s in scene["scans"])
 
 
 def test_sparse_scan_lines_do_not_invent_surface_directions():

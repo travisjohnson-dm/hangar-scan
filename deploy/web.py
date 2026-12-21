@@ -29,6 +29,7 @@ FOREVER = "public, max-age=31536000, immutable"  # a finished run never changes
 A_DAY = "public, max-age=86400"
 ASK_FIRST = "no-cache"  # keep a copy, but check it is current: these change when we deploy
 ID = re.compile(r"[A-Za-z0-9_-]{1,80}")
+LIVE = re.compile(r"scene\.json|object\.stl|hangar\.stl|points-\d{1,6}\.bin")
 
 
 @lru_cache(maxsize=None)
@@ -85,6 +86,8 @@ def create(store, start: Callable[[str], None]) -> FastAPI:
             status |= {"state": "failed", "error": "The machine running it stopped. Please upload the file again."}
         if status["state"] == "done":
             status |= {"base": f"/runs/{run}/playback/", "cloud": f"/runs/{run}/output.ply"}
+        elif status["state"] == "running":
+            status["base"] = f"/runs/{run}/live/"  # snapshots of the run so far
         return status
 
     @app.get("/api/runs")
@@ -145,6 +148,19 @@ def create(store, start: Callable[[str], None]) -> FastAPI:
         if small:
             headers["Content-Encoding"] = "gzip"
         return Response(data, media_type=PLAYBACK[file], headers=headers)
+
+    @app.get("/runs/{run}/live/{file}")
+    def live(request: Request, run: str, file: str):
+        if not ID.fullmatch(run) or not LIVE.fullmatch(file):
+            return refuse("not found", 404)
+        if (data := store.get(f"runs/{run}/live/{file}")) is None:
+            return refuse("not found", 404)
+        # A points file is never rewritten under the same name; the scene changes every snapshot.
+        headers = {"Cache-Control": "no-store" if file == "scene.json" else A_DAY, "Vary": "Accept-Encoding"}
+        if accepts_gzip(request.headers):
+            data, headers["Content-Encoding"] = gzip.compress(data, 1), "gzip"
+        kind = PLAYBACK.get(file, "application/octet-stream")
+        return Response(data, media_type=kind, headers=headers)
 
     @app.get("/runs/{run}/{file}")
     def download(run: str, file: str):

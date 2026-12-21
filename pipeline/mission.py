@@ -108,6 +108,7 @@ class Mission:
         self.registration: dict = {}  # inputs of the last refinement, for inspection
         self.last_scan_s = 0.0
         self.reveal: list[tuple[int, np.ndarray]] = []  # thinned points each station was first to see, for playback
+        self._live: dict = {"size": 0.0, "known": np.empty(0, np.int64), "out": [], "done": set()}  # the same, during the run
 
     # --- message handling -------------------------------------------------
 
@@ -585,6 +586,31 @@ class Mission:
         for s in used if not keep else []:
             s.stored.unlink()
         return count, result
+
+    def live_reveal(self) -> list[tuple[int, np.ndarray]]:
+        """Like the final reveal, for watching a run as it happens: each stored station's
+        points placed with its own hangar match, adding only stations not shown yet.
+        Point spacing is set from the surface known so far and only grows, and then
+        everything is placed again, so a large object never gets too many points."""
+        live = self._live
+        area = self.surface.known * (self.surface.cell or 0.0) ** 2
+        size = float(np.clip(np.sqrt(area / 1e6), 0.002, 0.05))
+        if size > 1.5 * live["size"]:
+            live.update(size=size, known=np.empty(0, np.int64), out=[], done=set())
+        for s in self.stations:
+            if s.stored is None or not s.points or s.number in live["done"] or not s.stored.exists():
+                continue
+            rows = np.memmap(s.stored, merging.STORED, "r")
+            local = np.asarray(rows["xyz"][:: max(1, len(rows) // 1_000_000)], float)
+            local *= (1 - s.fix.range_offset_m / np.maximum(np.linalg.norm(local, axis=1), 1e-9))[:, None]
+            pose = s.fix.sensor_in_world
+            world = local @ pose[:3, :3].T + pose[:3, 3]
+            key, first = np.unique(self._cells(world, live["size"]), return_index=True)
+            new = ~np.isin(key, live["known"])
+            live["known"] = np.concatenate([live["known"], key[new]])
+            live["out"].append((s.number, world[first[new]].astype(np.float32)))
+            live["done"].add(s.number)
+        return list(live["out"])
 
     def _reveal(self, used: list[Station], placed: list) -> list[tuple[int, np.ndarray]]:
         """About a million measured points, each given to the first station that saw its spot."""

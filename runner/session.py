@@ -82,6 +82,9 @@ class Session:
                     waiting.discard(message.robot_id)
         return out
 
+    def flush(self) -> None:
+        self._log.flush()
+
     def close(self) -> None:
         self._log_state()
         self._log.close()

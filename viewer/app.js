@@ -204,13 +204,17 @@ const POINTS = {
     }`,
 };
 
-async function load(entry) {
-  $('loading').hidden = false;
-  $('loading').textContent = `Loading ${entry.label ?? entry.id}`;
-  playing = false;
-  const get = async (f) => { const r = await fetch(entry.base + f); if (!r.ok) throw new Error(`${f} is missing`); return r; };
-  const [data, buffer, objectBytes, hangarBytes] = await Promise.all([
-    get('scene.json').then((r) => r.json()), ...['points.bin', 'object.stl', 'hangar.stl'].map((f) => get(f).then((r) => r.arrayBuffer()))]);
+const fetched = new Map(); // models of the object and hangar, which don't change during a run
+async function load(entry, keep = null) {
+  if (!keep) {
+    $('loading').hidden = false;
+    $('loading').textContent = `Loading ${entry.label ?? entry.id}`;
+    playing = false;
+  }
+  const get = async (f, opts) => { const r = await fetch(entry.base + f, opts); if (!r.ok) throw new Error(`${f} is missing`); return r; };
+  const once = (f) => { const url = entry.base + f; if (!fetched.has(url)) fetched.set(url, get(f).then((r) => r.arrayBuffer()).catch((e) => { fetched.delete(url); throw e; })); return fetched.get(url); };
+  const data = keep?.data ?? await get('scene.json', { cache: 'no-store' }).then((r) => r.json());
+  const [buffer, objectBytes, hangarBytes] = await Promise.all([get(data.points_file ?? 'points.bin').then((r) => r.arrayBuffer()), once('object.stl'), once('hangar.stl')]);
   const next = { data, entry, group: new THREE.Group(), scans: [] };
   const { group } = next;
 
@@ -264,11 +268,21 @@ async function load(entry) {
   run = next;
   scene.add(group);
   describe();
-  time = 0;
-  following = null;
-  look('Overview');
-  resize();
-  update();
+  if (keep) {
+    time = Math.min(keep.atEdge ? data.duration : keep.time, data.duration);
+    following = null;
+    update();
+    const r = keep.following && run.robots.find((o) => o.id === keep.following);
+    if (r) { run.group.updateMatrixWorld(true); r.last = r.root.getWorldPosition(new THREE.Vector3()); following = r; }
+    setPlaying(keep.playing);
+  } else {
+    time = 0;
+    following = null;
+    look('Overview');
+    resize();
+    update();
+  }
+  $('golive').hidden = !data.live;
   $('loading').hidden = true;
 }
 function surface(g) {
@@ -362,9 +376,11 @@ function describe() {
     const limit = 3 * report.draft;
     rows.push([`Coverage at ${limit} mm`, `${(100 * score.coverage_3mm).toFixed(1)}%`], ['Coverage at 100 mm', `${(100 * score.coverage_100mm).toFixed(1)}%`], ['RMS error', `${(1000 * score.rms_m).toFixed(2)} mm`]);
   }
-  rows.push(['Time to full scan', clock(report.scan_time_s)], ['Collisions', data.collisions.length], ['Sensors', `${report.sensors} of 20`], ['Points', `${(report.points / 1e6).toFixed(report.points < 1e7 ? 1 : 0)}M`]);
+  if (data.live) rows.push(['Known surface scanned', `${(100 * report.estimated_done).toFixed(1)}%`]);
+  rows.push([data.live ? 'Simulated so far' : 'Time to full scan', clock(report.scan_time_s)], ['Collisions', data.collisions.length], ['Sensors', `${report.sensors} of 20`], [data.live ? 'Points shown' : 'Points', `${(report.points / 1e6).toFixed(report.points < 1e7 ? 1 : 0)}M`]);
   $('result').replaceChildren(...rows.flatMap(([a, b]) => [element('dt', a), element('dd', b)]));
-  $('note').textContent = report.draft > 1 ? `Coarse test run: points are ${report.draft} times further apart than in a full run.` : '';
+  $('note').textContent = data.live ? 'Live: this scan is running now and the view updates by itself. You can also close the page: the run stays in the Run list, and its PLY is ready to download there when it finishes.'
+    : report.draft > 1 ? `Coarse test run: points are ${report.draft} times further apart than in a full run.` : '';
   $('cloud').hidden = !entry.cloud;
   if (entry.cloud) $('cloud').href = entry.cloud;
   $('robots').replaceChildren(...run.robots.map((r) => {
@@ -379,12 +395,12 @@ function describe() {
   run.log = [...data.scans.filter((s) => s.ok).map((s) => ({ t: s.t1, text: `${nameOf(s.robot)}: ${s.mode === 'search' ? 'search' : s.mode} scan done` })),
     ...data.collisions.map((c) => ({ t: c.t, bad: true, text: `Collision: ${nameOf(c.robot)} (${c.link}) and ${c.other}` })),
     ...data.robots.flatMap((r) => r.activity.filter((a) => a.kind === 'charge').map((a) => ({ t: a.t0, text: `${nameOf(r.id)}: charging` }))),
-    { t: report.scan_time_s, text: 'Scan complete' }].sort((a, b) => a.t - b.t);
+    ...(data.live ? [] : [{ t: report.scan_time_s, text: 'Scan complete' }])].sort((a, b) => a.t - b.t);
   run.logged = -1;
   $('seek').max = data.duration;
 }
 function panels() {
-  $('clock').textContent = `${clock(time)} / ${clock(run.data.duration)}`;
+  $('clock').textContent = `${clock(time)} / ${clock(run.data.duration)}${run.data.live ? ' so far' : ''}`;
   $('share').textContent = `${(100 * run.shown).toFixed(0)}% of points in`;
   $('seek').value = time;
   $('seek').setAttribute('aria-valuetext', clock(time));
@@ -495,7 +511,7 @@ renderer.setAnimationLoop((now) => {
   last = now;
   if (run && playing) {
     time = Math.min(time + dt * +$('speed').value, run.data.duration);
-    if (time >= run.data.duration) setPlaying(false);
+    if (time >= run.data.duration && !run.data.live) setPlaying(false); // a live run waits here for more
     update();
   }
   if (following) {
@@ -508,12 +524,13 @@ renderer.setAnimationLoop((now) => {
 
 // --- controls ----------------------------------------------------------------
 function setPlaying(on) {
-  if (on && run && time >= run.data.duration) time = 0;
+  if (on && run && time >= run.data.duration && !run.data.live) time = 0;
   playing = on;
   $('play').textContent = on ? 'Pause' : 'Play';
   $('play').setAttribute('aria-label', on ? 'Pause' : 'Play');
 }
 $('play').onclick = () => setPlaying(!playing);
+$('golive').onclick = () => { if (run) { time = run.data.duration; update(); setPlaying(true); } };
 $('seek').oninput = (e) => { time = +e.target.value; if (run) update(); };
 addEventListener('keydown', (e) => {
   if (e.code === 'Space' && !/INPUT|SELECT|BUTTON|A/.test(document.activeElement.tagName) && !$('dialog').open) { e.preventDefault(); setPlaying(!playing); }
@@ -533,16 +550,63 @@ async function listRuns() {
   let reply = await fetch('/api/runs').catch(() => null);
   live = Boolean(reply?.ok && reply.headers.get('content-type')?.includes('json'));
   if (!live) reply = await fetch('runs.json');
-  runs = (await reply.json()).filter((r) => r.state === 'done' || !live);
+  runs = (await reply.json()).filter((r) => ['done', 'running', 'waiting'].includes(r.state) || !live);
   $('upload').hidden = !live;
-  $('runs').replaceChildren(...runs.map((r) => { const o = element('option', r.label ?? r.id); o.value = r.id; return o; }));
+  $('runs').replaceChildren(...runs.map((r) => { const o = element('option', (r.label ?? r.id) + (r.state === 'done' ? '' : ' (scanning now)')); o.value = r.id; return o; }));
 }
+let opening = 0; // which open() is current, so an older live loop stops
 async function open(id) {
   const entry = runs.find((r) => r.id === id) ?? runs[0];
-  if (!entry) { $('loading').textContent = 'No finished runs yet. Choose "Scan a new object" to start one.'; return; }
+  const mine = ++opening;
+  if (!entry) { $('loading').textContent = 'No runs yet. Choose "Scan a new object" to start one.'; return; }
   $('runs').value = entry.id;
   history.replaceState(null, '', `#${encodeURIComponent(entry.id)}`);
+  if (entry.state !== 'done') return watchLive(entry, mine);
   try { await load(entry); } catch (e) { console.error(e); $('loading').hidden = false; $('loading').textContent = `This run could not be opened: ${e.message}`; }
+}
+// Live mode: show the run as it happens. New snapshots arrive about every 30 s of
+// computing; the speed control fast-forwards up to the latest moment, then waits there.
+async function watchLive(entry, mine) {
+  $('cloud').hidden = $('golive').hidden = true; // nothing to download until it finishes
+  $('loading').hidden = false;
+  $('loading').textContent = `Starting ${entry.label ?? entry.id}. The robots appear here within a minute or so.`;
+  let shown = null, first = true;
+  while (mine === opening) {
+    const s = await fetch(`/api/runs/${encodeURIComponent(entry.id)}`, { cache: 'no-store' }).then((r) => r.json()).catch(() => null);
+    if (mine !== opening) return;
+    if (s) progressBox(entry.id, s);
+    if (s?.state === 'done') {
+      const keep = run && run.entry.id === entry.id ? { time, playing, following: following?.id, atEdge: time >= run.data.duration - 1 } : null;
+      await listRuns();
+      const done = runs.find((r) => r.id === entry.id);
+      if (mine !== opening || !done) return;
+      $('runs').value = done.id;
+      try { await load(done, keep && { ...keep, atEdge: false }); } catch (e) { console.error(e); }
+      return;
+    }
+    if (s?.state === 'failed') { $('loading').hidden = false; $('loading').textContent = `The run failed. ${s.error ?? ''}`; return; }
+    if (s?.base) {
+      const data = await fetch(s.base + 'scene.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+      if (mine !== opening) return;
+      if (data && data.snapshot !== shown) {
+        const keep = first ? { data, time: 0, playing: true, atEdge: false } : { data, time, playing, following: following?.id, atEdge: time >= run.data.duration - 1 };
+        try {
+          await load({ ...s, ...entry, base: s.base }, keep);
+          if (first) { look('Overview'); resize(); update(); first = false; }
+          shown = data.snapshot;
+        } catch (e) { console.error(e); }
+      }
+    }
+    await new Promise((r) => setTimeout(r, 5000));
+  }
+}
+function progressBox(id, s) {
+  $('job').hidden = s.state === 'done';
+  $('jobname').textContent = id;
+  $('jobtext').textContent = s.state === 'waiting' ? 'Waiting for the current run to finish'
+    : s.state === 'failed' ? `The run failed. ${s.error ?? ''}`
+    : s.scans ? `${s.scans} scans, ${clock(s.sim_time)} simulated, ${s.surface}% of the surface found so far is scanned` : 'Starting the robots';
+  if (s.surface) $('jobbar').value = s.surface; else $('jobbar').removeAttribute('value');
 }
 $('runs').onchange = (e) => open(e.target.value);
 
@@ -571,24 +635,10 @@ $('start').onclick = async (e) => {
     const body = await reply.json();
     if (!reply.ok) throw new Error(body.error);
     $('dialog').close();
-    watch(body.id);
+    await listRuns();
+    open(body.id);
   } catch (error) { $('problem').textContent = error.message; $('start').disabled = false; }
 };
-async function watch(id) {
-  $('job').hidden = false;
-  $('jobname').textContent = id;
-  for (;;) {
-    const s = await fetch(`/api/runs/${encodeURIComponent(id)}`).then((r) => r.json()).catch(() => null);
-    if (s?.state === 'done') { $('job').hidden = true; await listRuns(); return open(id); }
-    if (s?.state === 'failed') { $('jobtext').textContent = `The run failed. ${s.error ?? ''}`; $('jobbar').hidden = true; return; }
-    if (s) {
-      $('jobtext').textContent = s.state === 'waiting' ? 'Waiting for the current run to finish'
-        : s.scans ? `${s.scans} scans, ${clock(s.sim_time)} simulated, ${s.surface}% of the surface found so far is scanned` : 'Starting the robots';
-      if (s.surface) $('jobbar').value = s.surface; else $('jobbar').removeAttribute('value');
-    }
-    await new Promise((r) => setTimeout(r, 2000));
-  }
-}
 
 window.viewer = { seek(t) { time = Math.min(Math.max(t, 0), run.data.duration); update(); }, follow: (id) => follow(run.robots.find((r) => r.id === id)), look, get run() { return run; }, camera, controls, setPlaying };
 await listRuns();

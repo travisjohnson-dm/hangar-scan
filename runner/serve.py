@@ -43,7 +43,7 @@ class Jobs:
                 name, stl, fleet = self.waiting.popleft()
                 self.state[name] = "running"
             with open(RUNS / name / "console.txt", "w") as console:
-                code = subprocess.run([sys.executable, "-m", "runner.run", str(stl), "--fleet", fleet, "--out", str(RUNS / name)],
+                code = subprocess.run([sys.executable, "-m", "runner.run", str(stl), "--fleet", fleet, "--out", str(RUNS / name), "--live"],
                                       cwd=ROOT, stdout=console, stderr=subprocess.STDOUT).returncode
             self.state[name] = "done" if code == 0 else "failed"
 
@@ -62,7 +62,7 @@ def describe(name: str) -> dict:
         out |= {"fleet": report["fleet"], "draft": report["draft"], "finished": scene.stat().st_mtime,
                 "coverage": report.get("score", {}).get("coverage_3mm")}
     elif out["state"] == "running":
-        out |= progress(folder / "mission.log")
+        out |= progress(folder / "mission.log") | {"base": f"/runs/{name}/live/"}
     elif out["state"] == "failed":
         out["error"] = f"See runs/{name}/console.txt."
     return out

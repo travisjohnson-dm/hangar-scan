@@ -27,6 +27,7 @@ from sim.world import World
 
 CELL_M = 0.0025  # output thinning
 TIME_LIMIT_S = 12 * 3600
+LIVE_EVERY_S = 30.0  # wall-clock seconds between live snapshots
 
 
 def coarser(specs: dict, factor: float) -> dict:
@@ -48,11 +49,27 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--no-score", action="store_true")
     parser.add_argument("--keep", action="store_true", help="keep station scans and registration inputs in work/")
+    parser.add_argument("--live", action="store_true", help="write runs/<id>/live/ during the run, for watching it")
     stress = parser.add_argument_group("stress tests", "make the simulated world worse than the robots are told")
     stress.add_argument("--crane-sway", type=float, default=1.0, metavar="N", help="N times the configured motion of the crane head")
     stress.add_argument("--hangar-off", type=float, default=0.0, metavar="MM", help="each flat part of the real hangar sits off its model by this much (1 sigma)")
     args = parser.parse_args()
     run(args)
+
+
+def live_snapshot(out: Path, args, platforms, session, mission, live: dict) -> None:
+    """Playback files for the run so far. Never allowed to stop the run."""
+    try:
+        session.flush()
+        live["snapshot"] += 1
+        reveal = mission.live_reveal()
+        report = {"fleet": args.fleet, "draft": args.draft, "sensors": sensor_count(platforms),
+                  "scan_time_s": round(session.time, 1), "points": int(sum(len(p) for _, p in reveal)),
+                  "estimated_done": round(mission.progress(), 4), "live": True}
+        playback.export(out, Path(args.object_stl), {"report": report, "reveal": reveal, "snapshot": live["snapshot"]})
+    except Exception as error:  # watching is a nice extra; the scan matters more
+        logging.getLogger("run").warning("live snapshot failed: %r", error)
+    live["at"] = time.time()
 
 
 def run(args) -> Path:
@@ -69,11 +86,14 @@ def run(args) -> Path:
             p.sway_m, p.sway_deg = p.sway_m * args.crane_sway, p.sway_deg * args.crane_sway
     world = World(Scene(args.object_stl, hangar_off_m=args.hangar_off / 1000), platforms, coarser(load_specs(), args.draft), seed=args.seed)
     mission = Mission(args.fleet, out / "work", args.draft)
+    live = {"snapshot": 0, "at": time.time()}
     with Session(world, out) as session:
         messages = []
         while not mission.finished:
             rejected = [r for c in mission.update(session.time, messages) if (r := session.submit(c))]
             messages = rejected + session.step()
+            if getattr(args, "live", False) and time.time() - live["at"] >= LIVE_EVERY_S:
+                live_snapshot(out, args, platforms, session, mission, live)
             if session.time > TIME_LIMIT_S:
                 log.warning("stopped at the time limit")
                 break

@@ -41,6 +41,9 @@ class Store:
             raise
         return True
 
+    def delete(self, key: str) -> None:
+        self.s3.delete_object(Bucket=self.bucket, Key=key)
+
     def download(self, key: str, path: Path) -> None:
         self.s3.download_file(self.bucket, key, str(path))
 

@@ -7,6 +7,7 @@ positions from the log and the object's surface next to the measured points.
 """
 
 import json
+import os
 import pickle
 import sys
 from pathlib import Path
@@ -58,12 +59,19 @@ def thinned(t: list, q: list, tolerance: float = 0.004) -> list:
     return rows
 
 
-def export(run: Path, object_stl: Path) -> Path:
-    out = run / "playback"
+def export(run: Path, object_stl: Path, live: dict | None = None) -> Path:
+    """live, while the run is still going: {"report": what is known so far,
+    "reveal": the points shown so far, "snapshot": a number that goes up each time}.
+    Live files go to runs/<id>/live/, and the points file is named per snapshot so a
+    viewer never pairs a new points file with an older scene."""
+    out = run / ("live" if live else "playback")
     out.mkdir(exist_ok=True)
-    report = json.loads((run / "report.json").read_text())
-    with open(run / "reveal.pkl", "rb") as f:  # our own file, written by runner.run
-        reveal = dict(pickle.load(f))
+    if live:
+        report, reveal = live["report"], dict(live["reveal"])
+    else:
+        report = json.loads((run / "report.json").read_text())
+        with open(run / "reveal.pkl", "rb") as f:  # our own file, written by runner.run
+            reveal = dict(pickle.load(f))
     platforms = load_fleet(report["fleet"])
     spec = next(s for s in load_specs().values() if getattr(s, "scan_modes", None))
     raw = {e["id"]: e for e in yaml.safe_load((ROOT / "config" / "sensors.yaml").read_text())["sensors"]}
@@ -106,6 +114,13 @@ def export(run: Path, object_stl: Path) -> Path:
             elif kind == "collision":
                 collisions.append({k: row[k] for k in ("t", "robot", "link", "other", "other_link", "position")})
 
+    if live:  # what is still going on ends, for now, at the latest time logged
+        for name, entry in running.items():
+            activity[name].append(entry | {"t1": end, "status": "running"})
+        for s in scans:
+            if s["t1"] is None:
+                s["t1"] = max(end, s["t0"] + 1e-3)
+
     # Points, per scan, in the order the turning scanner meets them.
     everything = np.concatenate([p for p in reveal.values() if len(p)] or [np.zeros((1, 3), np.float32)])
     low, size = everything.min(axis=0), np.maximum(np.ptp(everything, axis=0), 1e-3)
@@ -124,15 +139,20 @@ def export(run: Path, object_stl: Path) -> Path:
         position.append(np.round((points - low) / size * 65535).astype("<u2"))
         normal.append(np.round(n * 127).astype("i1"))
         first += len(points)
-    (out / "points.bin").write_bytes(
-        (np.concatenate(position) if position else np.empty((0, 3), "<u2")).tobytes()
-        + (np.concatenate(normal) if normal else np.empty((0, 3), "i1")).tobytes())
+    points_file = f"points-{live['snapshot']}.bin" if live else "points.bin"
+    replace(out / points_file, (np.concatenate(position) if position else np.empty((0, 3), "<u2")).tobytes()
+            + (np.concatenate(normal) if normal else np.empty((0, 3), "i1")).tobytes())
+    if live:  # keep the one before, which a viewer may still be fetching
+        for old in out.glob("points-*.bin"):
+            if int(old.stem[7:]) < live["snapshot"] - 1:
+                old.unlink(missing_ok=True)
 
     hangar = corners_of(load_mesh(HANGAR_STL))
     bridge, trolley = split(hangar)
-    write_stl(out / "hangar.stl", room(hangar[~(bridge | trolley)]))
     body = corners_of(load_mesh(object_stl))
-    write_stl(out / "object.stl", body)
+    if not live or not (out / "object.stl").exists():
+        write_stl(out / "hangar.stl", room(hangar[~(bridge | trolley)]))
+        write_stl(out / "object.stl", body)
 
     robots = []
     for p in platforms:
@@ -142,15 +162,23 @@ def export(run: Path, object_stl: Path) -> Path:
                  "sensors": [{"id": m.id, "product": raw[m.spec]["product"], "offset": np.round(m.offset, 5).tolist()} for m in p.mounts],
                  "reflectors": [{"id": m.id, "at": m.offset[:3, 3].tolist()} for m in p.targets]}
         robots.append(entry)
-    scene = {"version": 1, "run": run.name, "object": object_stl.name, "duration": round(end, 1), "report": report,
+    scene = {"version": 1, "run": run.name, "live": bool(live), "snapshot": live["snapshot"] if live else None,
+             "points_file": points_file, "object": object_stl.name, "duration": round(end, 1), "report": report,
              "robots": robots, "scans": scans, "collisions": collisions,
              "scanner": {"blind_deg": 90 - (spec.fov_deg[1] / 2 - spec.elevation_center_deg), "range_m": WORKING_RANGE_M,
                          "max_range_m": spec.range_m[1]},
              "points": {"count": first, "low": low.tolist(), "size": size.tolist()},
              "crane_parts": bool(bridge.any()),
              "box": [body.min((0, 1)).tolist(), body.max((0, 1)).tolist()]}
-    (out / "scene.json").write_text(json.dumps(scene, separators=(",", ":")))
+    replace(out / "scene.json", json.dumps(scene, separators=(",", ":")).encode())
     return out
+
+
+def replace(path: Path, data: bytes) -> None:
+    """Write whole or not at all, so nothing reads half a file."""
+    part = path.with_name(path.name + ".part")
+    part.write_bytes(data)
+    os.replace(part, path)
 
 
 if __name__ == "__main__":

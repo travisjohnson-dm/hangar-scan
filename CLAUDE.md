@@ -189,6 +189,8 @@ Measured on the 57 stations of the full 787 run, 2026-12-19:
 
 ### Live site, 2026-12-20
 
+- Live mode (added 2026-12-20): with `--live`, `runner.run` writes a playback snapshot to `runs/<id>/live/` every 30 s of computing, using hangar-matched poses (`Mission.live_reveal`). The worker uploads each one, `/runs/<id>/live/` serves it, and the viewer lists running scans and plays them as they happen; the speed control fast-forwards up to the latest moment. Background mode: a running scan is in the run list from any tab, and its PLY is downloadable there once done.
+
 - https://travis42593--hangar-scan-web.us-east.modal.run (Modal app `hangar-scan`, R2 bucket `hangar-scan`). One web container stays warm. Limits: 15 scans a day, 110 minutes each. Redeploy with `make deploy`, but not while a scan is running.
 - Small part: stored 3.5 min after upload, 99.3% at 3 mm, RMS 0.38 mm.
 - Full 787: stored 49 min after upload, 96.1% at 3 mm, 99.1% at 100 mm, RMS 0.42 mm, 61 min simulated, 0 collisions, 261M points. The 3.4 GB PLY downloaded in under 3 min. Both were downloaded and scored again on TJ's Mac with the same result.

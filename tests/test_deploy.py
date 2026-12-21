@@ -38,6 +38,9 @@ class Folder:
             return False
         return True
 
+    def delete(self, key):
+        (self.root / key).unlink(missing_ok=True)
+
     def download(self, key, path):
         shutil.copy(self.root / key, path)
 
@@ -203,3 +206,27 @@ def test_a_failed_scan_says_so(site):
     store.put("runs/a/input.stl", b"solid broken facet")
     worker.scan(store, "a", 0.5)
     assert ask.get("/api/runs/a").json()["state"] == "failed" and store.get("runs/a/console.txt")
+
+
+def test_live_snapshots_are_shared_and_served(site, tmp_path):
+    ask, store, _ = site
+    run = "20261221-000000-live-abc123"
+    store.put(f"runs/{run}/status.json", json.dumps({"state": "running", "fleet": "A", "updated": time.time()}).encode())
+    folder, shared = tmp_path / "live", {}
+    folder.mkdir()
+    for name in ("object.stl", "hangar.stl"):
+        (folder / name).write_bytes(b"solid x")
+    for n in (1, 2, 3):
+        (folder / f"points-{n}.bin").write_bytes(bytes(9 * n))
+        (folder / "scene.json").write_text(json.dumps({"snapshot": n, "points_file": f"points-{n}.bin", "live": True}))
+        worker.share_live(store, f"runs/{run}/", folder, shared)
+        worker.share_live(store, f"runs/{run}/", folder, shared)  # nothing new: nothing sent
+    assert store.get(f"runs/{run}/live/points-1.bin") is None  # only the newest two are kept
+    base = ask.get(f"/api/runs/{run}").json()["base"]
+    assert base == f"/runs/{run}/live/"
+    reply = ask.get(base + "scene.json")
+    assert reply.status_code == 200 and reply.json()["snapshot"] == 3 and reply.headers["cache-control"] == "no-store"
+    assert ask.get(base + "points-3.bin").content == bytes(27)
+    for bad in ("points-1.bin", "input.stl", "status.json", "..%2Fstatus.json"):
+        assert ask.get(base + bad).status_code == 404
+    assert ask.get(f"/runs/{run}/output.ply").status_code == 404  # not finished
