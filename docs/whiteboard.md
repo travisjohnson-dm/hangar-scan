@@ -10,7 +10,6 @@
   - 96.1% covered within 3 mm and 99.1% within 100 mm.
   - 0.42 mm RMS, 61 simulated minutes, no collisions.
   - Rated Verified.
-- **Bill of materials:** $374,962, range $314,915 to $501,709 ([BOM.pdf](BOM.pdf)).
 - **Score weights:** coverage 30%, creative hardware 25%, time to full scan 20%, presentation 15%, output quality 10%. Cost-effectiveness also counts.
 
 ## The wall
@@ -42,7 +41,7 @@ The robot code never reads the object STL or true poses. `tests/test_wall.py` fa
 | B | 3 | 8 | $576,400 | 58 min | 96.6% |
 | C | 5 | 12 | $849,400 | 59 min | 97.1% |
 
-**Why A:** four more Spots cost $546,000, save about 2 minutes and add 1 point of coverage. Repeat runs of setup A vary by more than that. The single crane scanner sets the pace, so more ground robots barely help.
+TLS = Leica RTC500 survey scanner; tracker = Leica AT960-LR on the walkway, used only as a check. A won: more Spots barely helped on the 787 because the crane scanner sets the pace. A uses 4 of 20 sensors. BOM $374,962 (range $314,915 to $501,709).
 
 ## Milestones
 
