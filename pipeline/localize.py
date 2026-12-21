@@ -32,7 +32,7 @@ class RangeModel:
 
     range_sigma_m: float = 0.0005
     angular_sigma_rad: float = np.radians(10 / 3600)
-    offset_sigma_m: float = 0.001  # 0 turns off solving for the range offset
+    offset_sigma_m: float = 0.0012  # datasheet 1.2 mm + 10 ppm; 0 turns off solving for the range offset
 
 
 @dataclass(frozen=True)

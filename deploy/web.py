@@ -22,6 +22,11 @@ from runner.jobs import FLEETS, MAX_UPLOAD, run_name
 VIEWER = Path(__file__).resolve().parent.parent / "viewer"
 RUNS_PER_DAY = 15  # anyone with the link can start a scan, and each one costs money
 SILENT_S = 900  # a running scan reports every few seconds, so this long means it died
+WAITING_S = 8 * 3600  # 15 scans a day, 4 at a time, up to 110 min each: no fair wait is longer
+# Uploaded objects stay private: the shared list shows only these sample runs (the
+# provided 787 and our test part). Anyone else's run opens only from its own link,
+# whose random part can't be guessed.
+LISTED = {"20261220-180040-b787_10-a8a372", "20261220-173232-part-d68c29"}
 LINK_S = 6 * 3600
 PLAYBACK = {"scene.json": "application/json", "points.bin": "application/octet-stream",
             "object.stl": "model/stl", "hangar.stl": "model/stl"}
@@ -84,6 +89,8 @@ def create(store, start: Callable[[str], None]) -> FastAPI:
         status = {"id": run, **json.loads(raw)}
         if status["state"] == "running" and time.time() - status["updated"] > SILENT_S:
             status |= {"state": "failed", "error": "The machine running it stopped. Please upload the file again."}
+        if status["state"] == "waiting" and time.time() - status["updated"] > WAITING_S:
+            status |= {"state": "failed", "error": "It waited too long to start. Please upload the file again."}
         if status["state"] == "done":
             status |= {"base": f"/runs/{run}/playback/", "cloud": f"/runs/{run}/output.ply"}
         elif status["state"] == "running":
@@ -92,7 +99,7 @@ def create(store, start: Callable[[str], None]) -> FastAPI:
 
     @app.get("/api/runs")
     def runs():
-        found = [s for run in store.runs() if (s := describe(run))]
+        found = [s for run in store.runs() if run in LISTED and (s := describe(run))]
         return sorted(found, key=lambda s: -s["updated"])
 
     @app.get("/api/runs/{run}")
@@ -119,7 +126,7 @@ def create(store, start: Callable[[str], None]) -> FastAPI:
             if not await run_in_threadpool(claim_slot, store):
                 return refuse("Today's limit of scans is used up. Please try again tomorrow.", 429)
             run, label = run_name(name)
-            run += f"-{os.urandom(3).hex()}"  # two uploads in the same second
+            run += f"-{os.urandom(8).hex()}"  # can't be guessed, so only its link opens it
             await run_in_threadpool(store.upload, f"runs/{run}/input.stl", Path(f.name))
         status = {"state": "waiting", "fleet": fleet, "label": label, "updated": time.time()}
         await run_in_threadpool(store.put, f"runs/{run}/status.json", json.dumps(status).encode())

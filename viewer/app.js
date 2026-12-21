@@ -370,6 +370,12 @@ const doing = (r) => {
   if (a.kind === 'charge') return 'Charging';
   return r.kind === 'crane' ? 'Moving' : 'Walking';
 };
+function positionCheck(report) { // the same rule as runner/run.py, for runs made before it
+  const c = report.tracker_check, n = Math.max(report.stations ?? 0, 1);
+  if (!c || c.stations < 0.25 * n) return { status: 'Unverified', reason: `the tracker could check only ${c?.stations ?? 0} of ${n} stations` };
+  if (c.suspects.length) return { status: 'Degraded', reason: `the tracker disagreed by over 3 mm at ${c.suspects.length} of the ${c.stations} stations it checked, so parts of the cloud may be shifted` };
+  return { status: 'Verified', reason: `the tracker agreed within ${c.worst_mm.toFixed(1)} mm at all ${c.stations} stations it checked` };
+}
 function describe() {
   const { data, entry } = run, { report } = data, score = report.score, rows = [];
   if (score) {
@@ -377,10 +383,13 @@ function describe() {
     rows.push([`Coverage at ${limit} mm`, `${(100 * score.coverage_3mm).toFixed(1)}%`], ['Coverage at 100 mm', `${(100 * score.coverage_100mm).toFixed(1)}%`], ['RMS error', `${(1000 * score.rms_m).toFixed(2)} mm`]);
   }
   if (data.live) rows.push(['Known surface scanned', `${(100 * report.estimated_done).toFixed(1)}%`]);
+  const check = report.check ?? positionCheck(report);
+  if (!data.live) rows.push(['Position check', check.status]);
   rows.push([data.live ? 'Simulated so far' : 'Time to full scan', clock(report.scan_time_s)], ['Collisions', data.collisions.length], ['Sensors', `${report.sensors} of 20`], [data.live ? 'Points shown' : 'Points', `${(report.points / 1e6).toFixed(report.points < 1e7 ? 1 : 0)}M`]);
   $('result').replaceChildren(...rows.flatMap(([a, b]) => [element('dt', a), element('dd', b)]));
-  $('note').textContent = data.live ? 'Live: this scan is running now and the view updates by itself. You can also close the page: the run stays in the Run list, and its PLY is ready to download there when it finishes.'
-    : report.draft > 1 ? `Coarse test run: points are ${report.draft} times further apart than in a full run.` : '';
+  $('note').textContent = data.live ? 'Live: this scan is running now and the view updates by itself. You can also close the page: this browser keeps the run in its Run list, and this page\'s address opens it anywhere. Its PLY is ready to download there when it finishes.'
+    : [report.draft > 1 ? `Coarse test run: points are ${report.draft} times further apart than in a full run.` : '',
+      `Position check: ${check.reason}.`].filter(Boolean).join(' ');
   $('cloud').hidden = !entry.cloud;
   if (entry.cloud) $('cloud').href = entry.cloud;
   $('robots').replaceChildren(...run.robots.map((r) => {
@@ -546,13 +555,26 @@ for (const name of ['Overview', 'Object', 'Below', 'Top']) { const b = element('
 
 // --- runs and uploads --------------------------------------------------------
 let runs = [], live = false;
+// Uploads are private: the shared list holds only sample runs, and each browser
+// remembers its own runs. A run's link (the address with #id) opens it anywhere.
+const MINE = 'hangar-scan-runs';
+const mine = () => { try { return JSON.parse(localStorage.getItem(MINE)) ?? []; } catch { return []; } };
+const remember = (id) => { try { localStorage.setItem(MINE, JSON.stringify([id, ...mine().filter((x) => x !== id)].slice(0, 50))); } catch { /* private mode */ } };
 async function listRuns() {
-  let reply = await fetch('/api/runs').catch(() => null);
+  const api = () => fetch('/api/runs', { cache: 'no-store' }).catch(() => null);
+  let reply = await api();
+  if (!reply?.ok) { await new Promise((r) => setTimeout(r, 2000)); reply = await api(); } // once more, e.g. during a deploy
   live = Boolean(reply?.ok && reply.headers.get('content-type')?.includes('json'));
   if (!live) reply = await fetch('runs.json');
-  runs = (await reply.json()).filter((r) => ['done', 'running', 'waiting'].includes(r.state) || !live);
+  let found = await reply.json();
+  if (live) {
+    const wanted = [...new Set([...mine(), ...(location.hash ? [decodeURIComponent(location.hash.slice(1))] : [])])].filter((id) => !found.some((r) => r.id === id));
+    const own = await Promise.all(wanted.map((id) => fetch(`/api/runs/${encodeURIComponent(id)}`, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null)));
+    found = [...own.filter(Boolean).map((r) => ({ ...r, own: true })), ...found];
+  }
+  runs = found.filter((r) => ['done', 'running', 'waiting'].includes(r.state) || !live);
   $('upload').hidden = !live;
-  $('runs').replaceChildren(...runs.map((r) => { const o = element('option', (r.label ?? r.id) + (r.state === 'done' ? '' : ' (scanning now)')); o.value = r.id; return o; }));
+  $('runs').replaceChildren(...runs.map((r) => { const o = element('option', (r.label ?? r.id) + (r.state === 'done' ? '' : ' (scanning now)') + (r.own ? ' (yours)' : '')); o.value = r.id; return o; }));
 }
 let opening = 0; // which open() is current, so an older live loop stops
 async function open(id) {
@@ -635,6 +657,7 @@ $('start').onclick = async (e) => {
     const body = await reply.json();
     if (!reply.ok) throw new Error(body.error);
     $('dialog').close();
+    remember(body.id);
     await listRuns();
     open(body.id);
   } catch (error) { $('problem').textContent = error.message; $('start').disabled = false; }

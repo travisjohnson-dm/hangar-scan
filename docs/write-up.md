@@ -131,12 +131,13 @@ We made the simulated world worse without telling the robots, then scanned the 7
 
 Each test is one run. "Off" and "moves" are 1 sigma. The crane test used a slightly earlier version of the station planner.
 
-**The main limit is the hangar model.** If the real walls are 5 mm off the model, every scan shares that error and the cloud shifts with them. The software can't see this from the scans alone, but the tracker does. It flags a station when the two methods differ by more than 3 mm. On a real site, we would first scan the empty hangar and use that as the model.
+**The main limit is the hangar model.** If the real walls are 5 mm off the model, every scan shares that error and the cloud shifts with them. The software can't see this from the scans alone, but the tracker does. It flags a station when the two methods differ by more than 3 mm, and each run's report and the viewer say Verified, Degraded or Unverified. Normal runs come out Verified and both stress tests Degraded, although the planner's own estimate of coverage stayed near 96% in both. On a real site, we would first scan the empty hangar and use that as the model.
 
 Other limits:
 
 - **Low undersides.** Spot and its scanner stand 0.93 m tall and need about 1.05 m. A flat underside lower than that isn't covered.
 - **The last few percent.** Most of what is missing is inside the landing gear (67.5% covered) and around the engines (87.1%), where parts hide each other from every station Spot can reach.
+- **A retry shortcut.** When a scanner's first match to the hangar fails, a retry chosen on a quarter of the points replaces it without the two being compared. It only runs after a failed first match, and only fixes that pass every check are used.
 - **Crane head.** How still it hangs is our assumption. No product we found publishes a figure.
 - **Robots don't block scans.** The simulated scanners don't see other robots. A real system would have to remove them from the cloud.
 - **Crane bridge.** The viewer moves the bridge, but the simulator treats it as fixed. Collisions are checked for the hoist cable and the scan head, not the bridge.

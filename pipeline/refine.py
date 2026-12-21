@@ -124,7 +124,8 @@ def refine(poses: list[np.ndarray], patches: list[Patch], sigmas: list[tuple[flo
 
     before, after = held_out(poses), held_out(current)
     moves = [np.linalg.norm(c[:3, 3] - p[:3, 3]) for c, p in zip(current, poses)]
-    too_far = [k for k, m in enumerate(moves) if m > 4 * sigmas[k][0]]
+    turns = [Rotation.from_matrix(c[:3, :3] @ p[:3, :3].T).magnitude() for c, p in zip(current, poses)]
+    too_far = [k for k, (m, r) in enumerate(zip(moves, turns)) if m > 4 * sigmas[k][0] or r > 4 * sigmas[k][1]]
     if before < MIN_DISAGREEMENT_M:
         reason = "stations already agree"
     elif too_far:

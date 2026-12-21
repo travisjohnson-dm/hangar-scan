@@ -189,6 +189,7 @@ Measured on the 57 stations of the full 787 run, 2026-12-19:
 
 ### Live site, 2026-12-20
 
+- Fixes from the ChatGPT review, decided by TJ 2026-12-20 (items 1-5 and 7): the scorer keeps running totals, not every error; a scan waiting over 8 h is marked failed and the viewer retries the run list once; reports carry `check` (Verified / Degraded / Unverified from the tracker); refinement also rejects a station turned more than 4 sigma; the range offset prior is 1.2 mm; uploads are private (the list shows only `LISTED` sample runs in `deploy/web.py`, each browser remembers its own runs, and run ids end in 16 random hex digits). Item 6 (the localization retry comparison) is disclosed, not fixed.
 - Live mode (added 2026-12-20): with `--live`, `runner.run` writes a playback snapshot to `runs/<id>/live/` every 30 s of computing, using hangar-matched poses (`Mission.live_reveal`). The worker uploads each one, `/runs/<id>/live/` serves it, and the viewer lists running scans and plays them as they happen; the speed control fast-forwards up to the latest moment. Background mode: a running scan is in the run list from any tab, and its PLY is downloadable there once done.
 
 - https://travis42593--hangar-scan-web.us-east.modal.run (Modal app `hangar-scan`, R2 bucket `hangar-scan`). One web container stays warm. Limits: 15 scans a day, 110 minutes each. Redeploy with `make deploy`, but not while a scan is running.

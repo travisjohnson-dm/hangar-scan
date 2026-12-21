@@ -57,6 +57,24 @@ def main() -> None:
     run(args)
 
 
+CHECKED_SHARE = 0.25  # the tracker must see at least this share of stations to vouch for a run
+
+
+def position_check(report: dict) -> dict:
+    """Verified, Degraded or Unverified, from the tracker's independent check alone.
+    The planner's own estimate of coverage can't see a shared error, such as a hangar
+    that is off its model, so this is what says whether the cloud can be trusted."""
+    check, stations = report.get("tracker_check"), max(report.get("stations", 0), 1)
+    if not check or check["stations"] < CHECKED_SHARE * stations:
+        seen = check["stations"] if check else 0
+        return {"status": "Unverified", "reason": f"the tracker could check only {seen} of {stations} stations"}
+    if check["suspects"]:
+        return {"status": "Degraded", "reason": f"the tracker disagreed by over 3 mm at {len(check['suspects'])} of the "
+                f"{check['stations']} stations it checked, so parts of the cloud may be shifted"}
+    return {"status": "Verified", "reason": f"the tracker agreed within {check['worst_mm']:.1f} mm at all "
+            f"{check['stations']} stations it checked"}
+
+
 def live_snapshot(out: Path, args, platforms, session, mission, live: dict) -> None:
     """Playback files for the run so far. Never allowed to stop the run."""
     try:
@@ -114,6 +132,7 @@ def run(args) -> Path:
         report["tracker_check"] = {
             "stations": len(np.unique(seen)), "median_mm": round(float(np.median(result.residual_m)) * 1000, 3),
             "worst_mm": round(float(result.residual_m.max()) * 1000, 3), "suspects": [int(s) for s in result.suspects(seen)]}
+    report["check"] = position_check(report)
     with open(out / "reveal.pkl", "wb") as f:
         pickle.dump(mission.reveal, f)
     if args.keep:

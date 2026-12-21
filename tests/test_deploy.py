@@ -65,6 +65,7 @@ def test_upload_to_download(site, box_stl):
     run = reply.json()["id"]
     assert reply.status_code == 201 and started == [run] and "my-box" in run
     assert ask.get(f"/api/runs/{run}").json()["state"] == "waiting"
+    assert len(run.rsplit("-", 1)[1]) == 16 and ask.get("/api/runs").json() == []  # private: only its link opens it
     assert ask.get(f"/runs/{run}/output.ply").status_code == 404  # not finished
 
     worker.scan(store, run, 0.5, ("--draft", "12"))
@@ -230,3 +231,13 @@ def test_live_snapshots_are_shared_and_served(site, tmp_path):
     for bad in ("points-1.bin", "input.stl", "status.json", "..%2Fstatus.json"):
         assert ask.get(base + bad).status_code == 404
     assert ask.get(f"/runs/{run}/output.ply").status_code == 404  # not finished
+
+
+def test_only_sample_runs_are_listed_and_stuck_queues_fail(site, monkeypatch):
+    ask, store, _ = site
+    for run in ("20261220-180040-b787_10-a8a372", "someone-elses-run"):
+        store.put(f"runs/{run}/status.json", json.dumps({"state": "done", "updated": time.time()}).encode())
+    assert [r["id"] for r in ask.get("/api/runs").json()] == ["20261220-180040-b787_10-a8a372"]
+    assert ask.get("/api/runs/someone-elses-run").json()["state"] == "done"
+    store.put("runs/queued/status.json", json.dumps({"state": "waiting", "updated": time.time() - web.WAITING_S - 1}).encode())
+    assert ask.get("/api/runs/queued").json()["state"] == "failed"

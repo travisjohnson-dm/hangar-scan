@@ -21,6 +21,7 @@ from sim.scene import distance_scene, load_mesh
 
 DISCARD_M = 0.100
 THRESHOLDS_M = (0.003, 0.100)
+MEDIAN_BIN_M = 1e-6  # the median comes from a histogram of errors in 1 um steps
 _PLY_TYPES = {
     "char": "i1", "int8": "i1", "uchar": "u1", "uint8": "u1",
     "short": "i2", "int16": "i2", "ushort": "u2", "uint16": "u2",
@@ -90,26 +91,31 @@ def score(object_stl, cloud_ply, samples: int = 2_000_000, seed: int = 0, detail
     rays = distance_scene(mesh)
 
     nearest = np.full(samples, np.inf)
-    errors, total = [], 0
+    # Running totals, not every error, so memory stays flat however big the cloud.
+    bins = np.zeros(int(round(DISCARD_M / MEDIAN_BIN_M)) + 1, np.int64)
+    squares, kept, total = 0.0, 0, 0
     for points in stream_ply(cloud_ply):
         total += len(points)
         error = rays.compute_distance(o3d.core.Tensor(points)).numpy()
         keep = error <= DISCARD_M
-        errors.append(error[keep])
+        good = error[keep].astype(np.float64)
+        squares += float(np.sum(good**2))
+        kept += len(good)
+        bins += np.bincount(np.minimum((good / MEDIAN_BIN_M).astype(np.int64), len(bins) - 1), minlength=len(bins))
         if keep.any():
             distance, _ = cKDTree(points[keep]).query(
                 surface, distance_upper_bound=THRESHOLDS_M[-1] * 1.0001, workers=-1
             )
             np.minimum(nearest, distance, out=nearest)
 
-    kept = np.concatenate(errors) if errors else np.empty(0, np.float32)
+    middle = int(np.searchsorted(np.cumsum(bins), (kept + 1) / 2)) if kept else 0
     return Score(
         coverage_3mm=float(np.mean(nearest <= detail_m)),
         coverage_100mm=float(np.mean(nearest <= THRESHOLDS_M[1])),
-        rms_m=float(np.sqrt(np.mean(kept.astype(np.float64) ** 2))) if len(kept) else float("nan"),
-        median_error_m=float(np.median(kept)) if len(kept) else float("nan"),
+        rms_m=float(np.sqrt(squares / kept)) if kept else float("nan"),
+        median_error_m=(middle + 0.5) * MEDIAN_BIN_M if kept else float("nan"),  # to within half a micrometre
         points_total=total,
-        points_discarded=total - len(kept),
+        points_discarded=total - kept,
         surface_samples=samples,
     )
 
