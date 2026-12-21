@@ -29,6 +29,7 @@ Fleets A to C in `config/platforms.yaml` set how many Spots, cranes and trackers
 
 Full autonomous run, from STL to `output.ply`, `report.json` and logs in `runs/<time>/`:
 
+    make run STL=assets/samples/part.stl                # quick check: a 2.5 m pipe elbow, about 2 minutes
     make run STL=path/to/object.stl
     make run STL=path/to/object.stl ARGS="--draft 6"    # coarse check of the whole mission
     uv run python -m runner.preview runs/<id>/output.ply
